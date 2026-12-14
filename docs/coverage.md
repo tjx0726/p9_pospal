@@ -1,10 +1,10 @@
 # 网页后台能力与证据
 
-2026-12-14 核对。**两店当前角色的菜单、可读字段和写权限均待验证。** 通过银豹官网进入[登录页](https://beta.pospal.cn/account/signin)，本次可见「账号登录」和「工号登录」，没有自动进入后台。项目没有已核实的门店 ID 映射。本次未提交凭据或业务表单。表内「历史」指 P9 曾在限定业务范围取得回查证据，不能据此宣布本次授权或全覆盖。
+2026-12-14 使用已获授权的 London 浏览器会话，独立核对当前门店身份后，按实际可见的导航整理了[网页功能清单](london-sitemap.md)。London 仅核对菜单和选定页面，没有执行线上写入。CW、RR 的独立登录角色、权限差异及生产写权限仍待验证。表内「历史」指 P9 过去在限定范围取得的回查证据。
 
-| 业务动作 | 网页后台及 P9 依据 | 0.1.0 与后续路径 | 官方公开资料对照，仅查文档 |
+| 业务动作 | 网页后台及 P9 依据 | 0.2.0 与后续路径 | 官方公开资料对照，仅查文档 |
 | --- | --- | --- | --- |
-| 门店身份、跨店选择 | 历史可通过 `/Setting/Info` 核对当前店。跨店选择器只能证明可见 | `check` 逐店核对 ID。员工首次登录、微信验证或挑战按正常后台流程处理 | 公开接口的商户授权与网页角色分别核验。[接入说明](https://blog.pospal.cn/kb/281) |
+| 门店身份、跨店选择 | 历史可通过 `/Setting/Info` 核对当前店。跨店选择器只能证明可见 | `check` 逐店核对 ID。账号和工号登录分别取用凭据。微信验证或挑战按正常后台流程处理 | 公开接口的商户授权与网页角色分别核验。[接入说明](https://blog.pospal.cn/kb/281) |
 | 商品检索、售价、条码 | 既有 Python 和 Node 查询工具有小范围历史实查 | `products` 支持名称、精确主码或副码、单店记录 ID，核对分页、详情和 SKU | [商品文档](https://platform.pospal.cn/openapi-doc/product.html)列出商品查询、新增和修改 |
 | 即时调价 | 历史已验证两店零售价及指定已有会员等级，同一金额，开单方可为总部 | `prices impact` 估算，`prices plan` 核价，`prices simulate` 仅合成演练。正式写入列为首个发布目标 | [商品修改](https://platform.pospal.cn/openapi-doc/product.html)含售价和会员价。未据此确认跨店调价单、等级价及执行状态等价 |
 | Normal 会员价与新增规格 | P9 有独立脚本和历史业务回查。Normal 要区分显式价、回退价和折扣模式。新增规格应为零库存，只复制新增项 | 待接入。分别验证等级归属、全量覆盖、默认规格、条码冲突及分店成本与单位 | 商品级读写无法单独证明上述整套流程 |
@@ -27,6 +27,6 @@
 ## 复用来源
 
 - 参考本地 `p9_skills` 的 `p9-pospal-web`，该目录末次变更为 `5ca3807606764080c2e83771a2b342203a716394`。主要依据为 `SKILL.md`、`references/access-and-scope.md`、`direct-api.md`、`product-query.md`、`price-schedule.md` 和 `evidence-and-validation.md`。
-- [web.py](../p9_pospal/skill/web.py) 和 [pricing.py](../p9_pospal/skill/pricing.py) 从上述版本的 `query_products.py` 和 `price_schedule.py` 提取。保留读取、定价、校验和日志恢复逻辑，收紧凭据来源及响应检查，移除原独立命令入口与线上调价传输类。演示商品、样例表单及读测试源自该 skill 的合成夹具。升级时逐项比对以上文件，保留本项目范围约束并重跑离线测试。
+- [web.py](../p9_pospal/skill/web.py) 和 [pricing.py](../p9_pospal/skill/pricing.py) 从上述版本的 `query_products.py` 和 `price_schedule.py` 提取。保留读取、定价、校验和日志恢复逻辑，收紧凭据来源及响应检查，移除原独立命令入口与线上调价传输类。演示商品、样例表单及读测试源自该 skill 的合成夹具。员工登录还参考了下述 P9 Staff 已有的网页表单与身份标记，工号从门店配置读取。升级时逐项比对以上文件，保留本项目范围约束并重跑离线测试。
 - `p9-pospal-product-intake` 和 `p9-pospal-purchase-receiving` 确定业务分工。商品复用与包装单位先确定，采购和到货分别授权。这里未复制完整工作流或历史订单。
 - 参考 `p9_staff` 本地 `origin/dev` 快照 `1c923a7` 的 `backend/app/pospal/client.py` 和 `owner_session_cache.py`。借鉴限定读取动作和短期内存会话设计。其早期 `pospal-agent-handoff-v1.0.0` 目录列出 61 个网页接口条目，包含认证和未确认项，不能换算为业务覆盖率。该快照不代表线上部署版本。

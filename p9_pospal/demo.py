@@ -23,7 +23,7 @@ class Response(BytesIO):
 
 
 class Demo:
-    ids = MappingProxyType({"HQ": "100", "RR": "101", "CW": "102"})
+    ids = MappingProxyType({"HQ": "100", "London": "100", "RR": "101", "CW": "102"})
     origin = "https://pospal.example.test"
 
     def __init__(self):

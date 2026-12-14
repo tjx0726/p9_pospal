@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -30,6 +31,8 @@ def canonical(key):
     name = re.sub(r"\s+", "", key).lower()
     if name in ("pospal_url", "pospal_store", "pospal_login_mode"):
         return name.upper()
+    if re.fullmatch(r"(?:p9_)?pospal_(?:london|cw|rr|hq)_(?:url|user_id|login_mode|block)", name):
+        return name.upper()
     aliases = {
         "账号": "account",
         "门店账号": "account",
@@ -46,9 +49,15 @@ def canonical(key):
     }
     if name in aliases:
         return aliases[name]
-    match = re.fullmatch(r"pospal_([a-z][a-z0-9_-]*)_(username|password)", name)
+    match = re.fullmatch(
+        r"pospal_([a-z][a-z0-9_-]*?)_(staff_id|staff_password|username|account|password)", name
+    )
     if match:
         block, kind = match.groups()
+        if kind.startswith("staff_"):
+            return f"{block}.{kind}"
+        if kind == "account":
+            kind = "username"
         if block == "master":
             return "master_" + ("account" if kind == "username" else "password")
         if re.fullmatch(r"account[0-9]+", block):
@@ -147,13 +156,16 @@ def resolve_credentials(
     def get(key):
         names = [key]
         match = re.fullmatch(r"(master)_(account|password)", key) or re.fullmatch(
-            r"([a-z][a-z0-9_-]*)\.(account|password)", key
+            r"([a-z][a-z0-9_-]*)\.(account|password|staff_id|staff_password)", key
         )
         numbered = re.fullmatch(r"(account[0-9]+)(_password)?", key)
         if match:
-            names.append("pospal_" + match[1] + ("_username" if match[2] == "account" else "_password"))
+            names.append(f"pospal_{match[1]}_{match[2]}")
+            if match[2] == "account":
+                names.append(f"pospal_{match[1]}_username")
         elif numbered:
             names.append("pospal_" + numbered[1] + ("_password" if numbered[2] else "_username"))
+        names = set(names) | {name.upper() for name in names if name.startswith("pospal_")}
         for source, entries in (("runtime", runtime), ("binding", bindings)):
             try:
                 values = [entries.get(name) for name in names if present(entries.get(name))]
@@ -201,22 +213,48 @@ def resolve_credentials(
     account, account_source = get(key)
     if not account:
         raise QueryError("QUERY_SETUP_REQUIRED")
-    mode = mode or get("POSPAL_LOGIN_MODE")[0]
-    password, password_source = get(password_key)
-    if not mode:
-        scoped = block not in ("default", "master") and not re.fullmatch(r"account[0-9]+", block)
-        staff_id = (get(block + ".staff_id")[0] if scoped else None) or get("staff_id")[0]
-        staff_password = (get(block + ".staff_password")[0] if scoped else None) or get(
-            "staff_password"
-        )[0]
-        if password and not (staff_id and staff_password):
+    if ":" in account:
+        raise QueryError("ACCOUNT_FORMAT")
+    mode = mode or get(f"POSPAL_{block.upper()}_LOGIN_MODE")[0] or get("POSPAL_LOGIN_MODE")[0]
+    if mode not in (None, "owner", "staff"):
+        raise QueryError("LOGIN_MODE")
+    staff_prefix = "" if block == "default" else block + "."
+    # An explicitly selected login only resolves its own password.
+    if mode != "staff":
+        password, password_source = get(password_key)
+    if mode != "owner":
+        staff_id, staff_source = get(staff_prefix + "staff_id")
+        staff_password, staff_password_source = get(staff_prefix + "staff_password")
+    if mode is None:
+        # Never borrow a global employee identity for a named store.
+        if staff_prefix and (get("staff_id")[0] or get("staff_password")[0]):
+            raise QueryError("LOGIN_MODE_REQUIRED")
+        if password and not (staff_id or staff_password):
             mode = "owner"
         elif not password and staff_id and staff_password:
             mode = "staff"
+        elif password and (staff_id or staff_password):
+            raise QueryError("LOGIN_MODE_REQUIRED")
         else:
             raise QueryError("QUERY_SETUP_REQUIRED")
-    if mode != "owner":
-        raise QueryError("EMPLOYEE_REQUIRES_EXISTING_WEB_SESSION")
+    if mode == "staff":
+        if not (staff_id and staff_password):
+            raise QueryError("STAFF_SETUP_REQUIRED")
+        if ":" in staff_id or staff_id != staff_id.strip():
+            raise QueryError("STAFF_ID_FORMAT")
+        if (
+            staff_password_source == "local"
+            and staff_source != "local"
+            and local(staff_prefix + "staff_id") not in (None, staff_id)
+        ):
+            raise QueryError("CREDENTIAL_CONFLICT")
+        if (
+            account_source != "local"
+            and "local" in (staff_source, staff_password_source)
+            and local(key) not in (None, account)
+        ):
+            raise QueryError("CREDENTIAL_CONFLICT")
+        return {"mode": "staff", "account": account, "staff_id": staff_id, "password": staff_password}
     if not password:
         raise QueryError("QUERY_SETUP_REQUIRED")
     if password_source == "local" and account_source != "local" and local(key) not in (None, account):
@@ -227,6 +265,40 @@ def resolve_credentials(
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+class _HomeIdentity(HTMLParser):
+    """Identity markers used by the P9 Staff web client. Never run page scripts."""
+
+    def __init__(self):
+        super().__init__()
+        self.ids = []
+        self.accounts = []
+        self._depth = 0
+        self._parts = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "script" and attrs.get("id") == "_pospal_track_sdk":
+            self.ids.append(attrs.get("userid"))
+        if tag == "div":
+            if self._depth:
+                self._depth += 1
+            elif {"yb-menu-storeAccount_header_title", "store"}.issubset(
+                (attrs.get("class") or "").split()
+            ):
+                self._depth = 1
+                self._parts = []
+
+    def handle_data(self, data):
+        if self._depth:
+            self._parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self._depth:
+            self._depth -= 1
+            if self._depth == 0:
+                self.accounts.append("".join(self._parts).strip())
 
 
 class Session:
@@ -285,7 +357,8 @@ class Session:
             raise QueryError("READ_ONLY_ROUTE")
         headers = {
             "Accept": "application/json,text/html;q=0.9",
-            "Referer": self.origin + "/Product/Manage",
+            "Referer": self.origin
+            + ("/account/signin" if parsed.path.lower() == "/account/signin" else "/Product/Manage"),
         }
         data = None
         if form is not None:
@@ -359,16 +432,26 @@ class Session:
         return value
 
     def login(self, credentials):
-        if credentials.get("mode") != "owner":
-            raise QueryError("EMPLOYEE_REQUIRES_EXISTING_WEB_SESSION")
+        if credentials.get("mode") not in ("owner", "staff"):
+            raise QueryError("LOGIN_MODE")
+        staff = credentials["mode"] == "staff"
+        login_name = credentials["account"]
+        if not login_name or ":" in login_name or not credentials.get("password"):
+            raise QueryError("QUERY_SETUP_REQUIRED")
+        if staff:
+            staff_id = credentials.get("staff_id")
+            if not staff_id or ":" in staff_id:
+                raise QueryError("STAFF_SETUP_REQUIRED")
+            login_name += ":" + staff_id
         self.request("/account/signin")
         answer = self.request(
             "/account/SignIn?noLog=",
             {
-                "userName": credentials["account"],
+                "userName": login_name,
                 "password": credentials["password"],
                 "returnUrl": "",
-                "screenSize": "1920*1080",
+                "screenSize": "1920x1080" if staff else "1920*1080",
+                **({"employeeSignin": "true"} if staff else {}),
             },
         )
         if (
@@ -387,7 +470,13 @@ class Session:
             or next_url.path not in self.LANDING
         ):
             raise QueryError("LOGIN_DESTINATION")
-        self.request(urllib.parse.urlunsplit(next_url), landing_hops=3)
+        home = self.request(urllib.parse.urlunsplit(next_url), landing_hops=3)
+        if staff:
+            marker = _HomeIdentity()
+            marker.feed(home if isinstance(home, str) else "")
+            marker.close()
+            if marker.accounts != [login_name] or marker.ids != [self.user_id]:
+                raise QueryError("STAFF_IDENTITY_MISMATCH")
 
     def confirm_store(self):
         html = self.request("/Setting/Info")

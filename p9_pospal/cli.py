@@ -30,12 +30,17 @@ def parser():
         modes.add_argument("--demo", action="store_true", help="Offline synthetic data")
         if not simulation:
             modes.add_argument("--web", action="store_true", help="Authorized PosPal dashboard reads")
+            p.add_argument(
+                "--login-mode",
+                choices=["owner", "staff"],
+                help="Explicit login mode for the selected accounts (web only)",
+            )
         p.add_argument(
             "--store",
             type=branch,
             required=True,
             action="append",
-            help="RR (Bow) or CW. Repeat for independent store lookups.",
+            help="London, CW or RR. Repeat for independent account lookups.",
         )
 
     check = commands.add_parser("check", help="Verify each requested store identity")
@@ -76,6 +81,7 @@ def capabilities():
     return {
         "channel": "web-back-office",
         "stores": STORES,
+        "loginModes": ["owner", "staff"],
         "roleVerified": False,
         "commands": {
             "check": ["web", "demo"],
@@ -116,7 +122,7 @@ def dispatch(args):
     if args.command == "capabilities":
         return capabilities(), 0
     demo = Demo() if args.demo else None
-    stores = bindings(args.store, demo)
+    stores = bindings(args.store, demo, getattr(args, "login_mode", None))
     if args.command == "prices":
         if args.action == "impact":
             return prices.impact(stores, demo, args.barcode, args.to, args.tier), 0

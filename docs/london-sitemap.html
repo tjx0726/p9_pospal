@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>银豹后台功能清单 · London · P9 Card Game</title>
+<style>
+:root{--ink:#15283b;--muted:#546578;--edge:#dbe2e7;--teal:#026558;--tint:#dff3ee;--bg:#f2f5f7;--white:#fff;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{border:0;background:none;padding:0;font-weight:550}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #1f8ac9;outline-offset:2px}
+button:not([aria-pressed=true]):hover{color:var(--teal);background:#edf8f5}
+svg{display:block;flex-shrink:0}
+.wrap{width:min(1340px,94%);margin:auto}
+header{background:#102539;color:#fff}
+.top,.brand,.topActions,.heading,.flex,.title,.options,.search,.filterline,.switches,.tools,.progressTitle,.counts{display:flex;align-items:center;gap:12px}
+.top,.heading,.progressTitle,.counts,.filterline{justify-content:space-between}
+.top{min-height:66px;padding:10px 0}
+.brand{font-size:16px;font-weight:650;letter-spacing:.025em}
+.brand small{border-left:1px solid #416076;padding-left:15px;color:#d6e2ec;font-size:14px;font-weight:450;letter-spacing:0}
+.brand svg{color:#95ebd5}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:14px;border-radius:7px;padding:9px 15px;line-height:1.4;min-height:38px}
+.primary{background:#99ebd6;color:#103d35}
+.secondary{border:1px solid #5e7183;color:#fff}
+.heading{padding:31px 0 23px;gap:26px}
+.eyebrow,code,.progressTitle strong,.navCount,#total{font:600 13px/1.45 var(--mono);font-variant-numeric:tabular-nums}
+.eyebrow{color:var(--teal);letter-spacing:.08em;display:flex;align-items:center;gap:8px}
+.diamond{font-size:15px;color:#048577}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,2.5vw,36px);line-height:1.3;margin:6px 0 8px;letter-spacing:.01em}
+p{color:var(--muted)}
+.progress{width:302px;min-width:270px;background:white;padding:15px 19px;border-radius:11px;border:1px solid var(--edge);font-size:14px}
+.progressTitle strong{font-size:17px}
+.track{margin:10px 0;border-radius:2px;height:10px;background:#e5ebee;overflow:hidden;position:relative}
+.track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 7px,#fff 7px 9px)}
+#bar{height:100%;background:var(--teal);width:0}
+.counts{font-size:13px;color:var(--muted);gap:6px}
+.counts b{font-family:var(--mono);color:var(--ink)}
+.details{font-size:14px;padding:10px 15px;border-left:3px solid #6a95aa;background:#e8eff4;color:#324e65;line-height:1.85;border-radius:0 7px 7px 0;margin-bottom:22px}
+summary{cursor:pointer}
+.details summary{font-weight:500}
+.details p{margin:7px 14px 5px;color:#354d60;max-width:1060px}
+.layout{display:grid;grid-template-columns:184px minmax(0,1fr);gap:22px;align-items:start}
+aside{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;padding:3px}
+aside h2{font-size:13px;color:var(--muted);margin:3px 10px 11px}
+nav{display:grid;gap:3px}
+nav button{padding:9px 13px;display:flex;align-items:center;justify-content:space-between;border-radius:7px;font-size:15px;text-align:left;font-weight:500}
+nav button[aria-pressed=true]{background:#153249;color:#fff;font-weight:600}
+.navCount{color:#5f7282;font-weight:500}
+nav [aria-pressed=true] .navCount{color:#b3e7da}
+aside p{border-top:1px solid var(--edge);font-size:12px;margin:14px 10px 0;padding-top:12px}
+.catalog{min-width:0;border:1px solid var(--edge);border-radius:12px;background:white;box-shadow:0 3px 10px #11273504}
+.toolbar{padding:16px 21px 13px;position:sticky;top:-1px;z-index:2;background:white;border-bottom:1px solid var(--edge);border-radius:12px 12px 0 0;box-shadow:0 3px 8px #15283b04}
+.tools{gap:9px}
+.search,select{background:#fff;border:1px solid #c7d1d9;padding:0 11px;border-radius:7px;font-size:14px;height:41px;min-width:0}
+.search{flex:1;gap:9px;color:#617382}
+.search:focus-within{box-shadow:0 0 0 2px #269b92}
+.search input{border:0;outline:0;width:100%;padding:0;min-width:0;background:transparent;color:var(--ink)}
+select{max-width:190px}
+#mobileModules{display:none}
+.filterline{margin-top:13px;gap:6px}
+.switches{gap:5px}
+.switches button,.reset{font-size:14px;padding:5px 12px;border-radius:6px;font-weight:500;color:var(--muted)}
+.switches button[aria-pressed=true]{background:var(--tint);color:var(--teal);font-weight:650}
+.reset{padding:5px;color:var(--teal)}
+#total{font-weight:500;color:var(--muted);white-space:nowrap}
+#list{min-height:200px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 222px;align-items:start;gap:20px;border-bottom:1px solid #e5e9ee;padding:20px 22px;box-shadow:inset 3px 0 0 var(--color,transparent)}
+.item:last-child{border-bottom:0}
+.item[data-choice="优先"]{--color:#058a76}
+.item[data-choice="以后"]{--color:#c28a2c}
+.item[data-choice="不做"]{--color:#81909e}
+.title{gap:10px;flex-wrap:wrap}
+h2{font-size:18px;font-weight:650;line-height:1.4}
+code{color:#365672;background:#edf2f6;padding:2px 6px;border-radius:4px;letter-spacing:.02em}
+.badge{font-size:12px;background:#f0f2f4;color:#526475;font-weight:500;border-radius:5px;line-height:1.6;padding:2px 7px}
+.seen{color:#026558;background:#e4f5ef}
+.card{background:#fff2d8;color:#825316}
+.path{font-size:13px;margin-top:5px;color:#5c6e81}
+.desc{margin-top:7px;color:#273d50}
+.note{margin-top:5px;color:#865316;font-size:13px}
+.chips{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font-size:13px;padding:3px 9px;color:#40566d;background:#fff;border-radius:5px;border:1px solid #cfd9e1;font-weight:450}
+.chips button[aria-pressed=true]{color:#036153;background:#e2f7f0;border-color:#409c8b;font-weight:600}
+.chips button[aria-pressed=true]::before{content:'✓ '}
+.options{gap:2px;background:#f1f4f6;padding:3px;border-radius:7px}
+.options button{flex:1;font-size:14px;padding:6px 3px;border-radius:5px;font-weight:500;color:#4d6376}
+.options button[aria-pressed=true]{font-weight:600;color:#fff;background:var(--teal)}
+.options button[data-value="以后"][aria-pressed=true]{background:#915c0c}
+.options button[data-value="不做"][aria-pressed=true]{background:#536276}
+.memo{width:100%;padding:8px 4px 6px;margin-top:5px;font-size:13px;border:0;border-bottom:1px dashed #cdd8df;outline-offset:0}
+::placeholder{color:#6b7b89;opacity:1}
+.empty{padding:60px 10px;text-align:center;color:var(--muted)}
+footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
+#status{position:fixed;bottom:20px;left:50%;max-width:92%;transform:translateX(-50%);color:white;background:#12334b;box-shadow:0 5px 16px #11253625;border-radius:9px;padding:10px 16px;z-index:3;font-size:14px}
+#status:empty{display:none}
+#memoryWarning{background:#ffefcb;color:#80521b;padding:12px}
+dialog{border:0;padding:20px;border-radius:12px;width:min(550px,90%);color:var(--ink)}
+dialog::backdrop{background:#10253970}
+textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
+@media(max-width:1000px){
+ .layout{grid-template-columns:144px minmax(0,1fr);gap:12px}
+ .item{grid-template-columns:minmax(0,1fr) 188px;gap:14px;padding:18px}
+ .toolbar{padding:14px}
+ .switches{gap:0}
+ .switches button{padding:6px 9px}
+ .progress{min-width:245px;width:245px}
+}
+@media(max-width:820px){
+ aside,.brand small{display:none}
+ .layout{display:block}
+ #mobileModules{display:block}
+ .heading{gap:14px}
+ .item{grid-template-columns:minmax(0,1fr) 181px}
+ .btn{padding:9px 12px}
+ .tools{flex-wrap:wrap}
+ .search{min-width:190px}
+}
+@media(max-width:640px){
+ .wrap{width:94%}
+ .topActions{gap:6px}
+ .brand{font-size:14px;gap:6px}
+ .brand svg{width:29px}
+ .top{min-height:56px;gap:6px}
+ .primary svg{display:none}
+ .btn{font-size:13px;padding:7px 9px;min-height:35px}
+ .heading{display:block;padding:18px 1px 12px}
+ .heading p,.details{font-size:13px}
+ .progress{width:100%;min-width:0;margin-top:14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:9px 16px;padding:12px}
+ .progressTitle{justify-content:start;gap:6px;font-size:12px}
+ .progressTitle strong{font-size:14px}
+ .counts{font-size:12px;justify-content:flex-end;flex-wrap:wrap;gap:3px 9px}
+ .track{grid-column:1/-1;grid-row:2;margin:0}
+ .details{margin-bottom:14px}
+ .toolbar{padding:11px}
+ .search{flex-basis:100%}
+ select{flex:1;max-width:100%;padding:0 5px}
+ .filterline{flex-wrap:wrap;margin-top:8px}
+ .switches{width:100%;justify-content:space-between}
+ .switches button,.reset{font-size:13px;padding:5px 7px}
+ .filterline .flex{width:100%;justify-content:space-between}
+ .item{display:block;padding:17px 14px}
+ .options{margin-top:13px}
+ .options button{padding:8px 3px}
+ .chips button{padding:5px 8px}
+ .title{gap:7px}
+ .memo,.search input{font-size:16px}
+ .memo::placeholder{font-size:13px}
+ .desc{font-size:14px}
+ #status{width:max-content}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <svg width="35" height="38" viewBox="0 0 36 39" fill="none" aria-hidden="true">
+        <rect x="1" y="8" width="22" height="28" rx="3" transform="rotate(-13 1 8)" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="11" y="4" width="22" height="30" rx="3" fill="#102539" stroke="currentColor" stroke-width="1.7" transform="rotate(5 11 4)"/>
+        <path d="M21 11 27 20 20 28 14 19Z" fill="currentColor"/>
+      </svg>
+      P9 Card Game <small>运营工具</small>
+    </div>
+    <div class="topActions">
+      <button type="button" id="copy" class="btn secondary">复制选择</button>
+      <button type="button" id="export" class="btn primary">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+        导出 CSV
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <div class="eyebrow"><span class="diamond">♦</span> LONDON &nbsp; / &nbsp; 2026.12.14</div>
+      <h1>银豹后台功能清单</h1>
+      <p>为 CLI 选功能。可点选具体动作，再标记优先级。再次点击可取消。</p>
+    </div>
+    <section class="progress" aria-label="选择进度">
+      <div class="progressTitle">已决定 <strong id="decided">—</strong></div>
+      <div class="track"><div id="bar"></div></div>
+      <div class="counts"><span>优先 <b id="first">0</b></span><span>以后 <b id="later">0</b></span><span>不做 <b id="skip">0</b></span></div>
+    </section>
+  </div>
+  <p hidden id="memoryWarning">此浏览器无法保存选择，请离开前复制或导出。</p>
+  <details class="details">
+    <summary>仅核对 London　·　侧栏 195 个入口，已查看 91 个业务页面　·　查看核对范围</summary>
+    <p>数据页有 94 个入口，其中 56 个与侧栏同名。应用页有 18 张卡片。合并同名项，保留不同路径，另列概览、菜单配置和 CDP。高级报表的订阅和单项权限待核实。</p>
+    <p>「已看页面」表示打开后确认了 London 身份。其他标记指出所见入口或卡片。下方列出部分可见操作和栏目。未核验 CW、RR、写入权限或全部行级菜单。</p>
+    <p>选择只用于规划，不连接银豹，不授权操作。建议用备注区分查询与变更。选择保存在当前浏览器，复制只含有选择或备注的项目，CSV 含完整清单。请勿填写凭据或客户资料。</p>
+  </details>
+  <div class="layout">
+    <aside>
+      <h2>后台模块</h2>
+      <nav id="modules" aria-label="后台模块"></nav>
+      <p>同一功能可以从多个模块进入。模块数量有重叠。</p>
+    </aside>
+    <section class="catalog" aria-label="候选功能">
+      <div class="toolbar">
+        <div class="tools">
+          <label class="search">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.6" cy="8.6" r="6.1"/><path d="m13 13 5 5"/></svg>
+            <input type="search" id="query" aria-label="搜索功能" placeholder="搜索编号、功能、动作或备注" autocomplete="off">
+          </label>
+          <select id="mobileModules" aria-label="后台模块"></select>
+          <select id="group" aria-label="二级分组"></select>
+          <select id="evidence" aria-label="核对方式">
+            <option value="">所有核对方式</option>
+            <option value="manual">已确认人工操作</option>
+            <option value="page">已看业务页面</option>
+            <option value="entry">仅见入口</option>
+            <option value="app">应用卡片</option>
+            <option value="extra">概览和配置</option>
+          </select>
+        </div>
+        <div class="filterline">
+          <div class="switches" id="filters" role="group" aria-label="按优先级筛选"></div>
+          <div class="flex"><span id="total" aria-live="polite"></span><button class="reset" id="reset">清除筛选</button></div>
+        </div>
+      </div>
+      <div id="list"></div>
+    </section>
+  </div>
+  <footer>仅用于规划开发范围 · 选择保留在当前浏览器中 · 离开前建议导出</footer>
+  <div id="status" role="status"></div>
+  <dialog id="fallback"><h2>复制以下选择</h2><textarea rows="10" aria-label="选择文本" readonly></textarea><button class="btn primary" id="close">关闭</button></dialog>
+</main>
+<script type="application/json" id="features">
+[
+  {"id":"L01","paths":["登录 › 网页后台"],"label":"登录 London 并确认进入概览","task":"完成网页登录，确认当前账号为 London 且概览已载入。经营数据查询另见 H01。","controls":[],"evidence":"已确认人工操作","defaultPriority":"优先"},
+  {"id":"H01","paths":["概览 › 整体概况"],"label":"整体概况","task":"按今日、昨日、本周、本月等范围查看经营概况。","controls":["全部门店","今日","昨日","本周","本月","更多","网店实收(元)"],"evidence":"概览页"},
+  {"id":"H02","paths":["概览 › 经营分析"],"label":"商品消费单数排名","task":"找出出现在更多销售单上的商品，对比销量和金额。","controls":["销量","金额"],"evidence":"概览页"},
+  {"id":"H03","paths":["概览 › 门店提醒"],"label":"消息提醒","task":"集中检查门店到期、缺货、欠款、货流未结算和会员提醒。","controls":["门店过期通知","商品预警","货流未结算金额","本周新增数据","门店商品售罄","网店商品售罄","赊账会员","临近消费周期","设置通知"],"evidence":"概览页"},
+  {"id":"H04","paths":["概览 › 经营分析"],"label":"特殊操作统计","task":"查反结账、退货、免单、赠送的单数及商品数量。仅统计。","controls":["反结账","退货","免单","赠送","单数","商品数量"],"evidence":"概览页"},
+  {"id":"H05","paths":["概览 › 常用操作"],"label":"常用操作","task":"从首页直达常用查询和货流业务。具体动作在相应模块取舍。","controls":["营业概况","商品资料","销售单据","货流管理","分类管理","会员资料","调货","库存查询","进货"],"evidence":"概览页"},
+  {"id":"H06","paths":["概览 › 经营分析"],"label":"销售目标","task":"跟踪销售目标完成进度，评估是否接入目标调整。","controls":["昨日销售额(元)","本月销售额(元)","调整","销售目标完成进度"],"evidence":"概览页"},
+  {"id":"S01","paths":["销售 › 常用入口","数据 › 日常数据"],"label":"营业概况","task":"核对每天的营业额、实收和支付构成。","controls":["营业概况","交接班记录","导出","高级","查询"],"evidence":"已看页面"},
+  {"id":"S02","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"营业趋势分析","task":"看营业额如何随日期变化，识别波峰和低谷。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S03","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"营业占比分析","task":"拆分各类销售对营业额的贡献。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S04","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"商品销售统计","task":"按商品或分类比较销量、销售额和折让。","controls":["导出","高级","查询","高级搜索","折让","会员记录"],"evidence":"已看页面"},
+  {"id":"S05","paths":["销售 › 数据分析"],"label":"销售扣减统计","task":"核对售出组合商品时扣减了哪些组成商品。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S06","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"笔单价分析","task":"比较每张销售单的平均金额。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S07","paths":["销售 › 数据分析"],"label":"商品销售流水","task":"逐行核对商品在销售单上的数量、价格和时间。","controls":["导出","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"S08","paths":["销售 › 数据分析"],"label":"新品销售分析","task":"跟踪新上架商品的销售表现。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S09","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"折扣分析","task":"查看各类优惠产生的折扣金额。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S10","paths":["销售 › 数据分析"],"label":"原材料核算","task":"核对销售消耗的原材料及对应成本。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S11","paths":["销售 › 数据分析","数据 › 销售报表"],"label":"网店概览","task":"汇总线上店铺的经营数据。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S12","paths":["销售 › 数据分析","数据 › 高级报表"],"label":"门店销售汇总","task":"按门店比较销售情况。","controls":[],"evidence":"侧栏入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"S13","paths":["销售 › 数据分析","数据 › 高级报表"],"label":"门店支付汇总","task":"按门店比较各支付方式收款金额。","controls":[],"evidence":"侧栏入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"S14","paths":["销售 › 订单中心","数据 › 日常数据"],"label":"销售单据","task":"查找销售小票，核对交易明细和原单。","controls":["导出","高级","查询","明细","打印"],"evidence":"已看页面"},
+  {"id":"S15","paths":["销售 › 订单中心","数据 › 日常数据"],"label":"网店订单","task":"查询网店订单、履约进度和物流信息。","controls":["导出","批量导入物流信息","进入新版","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"S16","paths":["销售 › 订单中心"],"label":"营销订单","task":"跟踪营销活动产生的订单。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S17","paths":["销售 › 订单中心","数据 › 日常数据"],"label":"顾客预约","task":"查询顾客预约及安排时间。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S18","paths":["销售 › 订单中心","数据 › 日常数据"],"label":"顾客评论","task":"查看顾客对门店和订单的评价。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S19","paths":["销售 › 订单中心","数据 › 高级报表"],"label":"异常单据","task":"排查系统标记异常的交易及单据明细。","controls":["显示单据明细","查询"],"evidence":"已看页面","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"S20","paths":["销售 › 订单中心"],"label":"开票记录","task":"核对已开票交易和开票记录。","controls":[],"evidence":"侧栏入口"},
+  {"id":"S21","paths":["销售 › 支付中心","财务 › 支付"],"label":"银豹付交易账单","task":"查找银豹付交易，逐笔核对账单。","controls":[],"evidence":"侧栏入口","note":"销售与财务路径不同，同名合列。"},
+  {"id":"S22","paths":["销售 › 交班管理","数据 › 日常数据"],"label":"日结记录","task":"查看每日营业结算记录。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"S23","paths":["销售 › 交班管理","数据 › 日常数据"],"label":"交班记录","task":"核对每次交接班的收款与交接明细。","controls":["导出","交接班明细","查询"],"evidence":"已看页面"},
+  {"id":"P01","paths":["商品 › 常用入口","数据 › 库存报表"],"label":"商品概览","task":"了解销售、退货、进出货、盘点和报损情况。","controls":["批次信息","销售趋势分析","退货单据","门店进货","门店进货单","进货价分析","门店调货","门店调货单","门店出库单","门店退货单","寄存信息","盘点信息","报损信息","报损统计","商品资料"],"evidence":"已看页面"},
+  {"id":"P02","paths":["商品 › 商品中心"],"label":"商品资料","task":"按名称或条码查商品与售价，维护商品资料、规格和图片。","controls":["新增","导入","导出","网店商品","商品图片库","第二语言设置","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"P03","paths":["商品 › 商品中心"],"label":"商品分类","task":"维护商品分类树和网店分类。","controls":["高级","新增分类","清空分类","网店分类设置"],"evidence":"已看页面"},
+  {"id":"P04","paths":["商品 › 商品中心"],"label":"商品设置","task":"统一设置商品属性，管理多规格及拓展条码。","controls":["多规格/拓展条码管理"],"evidence":"已看页面"},
+  {"id":"P05","paths":["商品 › 商品中心"],"label":"排序管理","task":"调整商品及分类的展示次序。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P06","paths":["商品 › 商品中心"],"label":"组装拆分","task":"配置成套商品与组成商品的组装、拆分关系。","controls":["清空数据","导出","查询","保存","删除"],"evidence":"已看页面"},
+  {"id":"P07","paths":["商品 › 商品中心"],"label":"原材料配置","task":"设置成品关联的原材料与消耗量。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P08","paths":["商品 › 商品中心"],"label":"商品调价单","task":"制作调价单，核对目标门店、商品和执行状态。","controls":["新增调价单","设置参考毛利率","查询"],"evidence":"已看页面"},
+  {"id":"P09","paths":["商品 › 商品中心"],"label":"折扣码管理","task":"管理折扣码及对应使用规则。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P10","paths":["商品 › 商品中心"],"label":"商品单位管理","task":"维护商品的销售单位和换算设置。","controls":["复制到门店","导入","导出","批量设置"],"evidence":"已看页面"},
+  {"id":"P11","paths":["商品 › 商品中心"],"label":"商品最低售价调整","task":"设置商品允许卖出的最低价格。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P12","paths":["商品 › 商品中心"],"label":"单品连锁调价","task":"针对某一商品比较和设置不同门店的价格。","controls":["查询","批量设置","保存"],"evidence":"已看页面"},
+  {"id":"P13","paths":["商品 › 商品中心"],"label":"批次价格设置","task":"为不同批次设置价格。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P14","paths":["商品 › 商品中心"],"label":"商品状态调整单","task":"按清单变更商品状态，跟踪生效情况。","controls":["新增调整单","导出","查询"],"evidence":"已看页面"},
+  {"id":"P15","paths":["商品 › 商品中心"],"label":"价签同步单","task":"追踪价签信息同步任务。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P16","paths":["商品 › 商品中心"],"label":"包装管理","task":"管理商品包装及相关设置。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P17","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存查询","task":"按门店、品名或条码查现有库存。","controls":["导出","高级","查询","高级搜索","查询方案"],"evidence":"已看页面"},
+  {"id":"P18","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存统计","task":"查看各类库存的数量及金额汇总。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P19","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存预警","task":"找出库存异常或需补货的商品。","controls":["生成货单","查询"],"evidence":"已看页面"},
+  {"id":"P20","paths":["商品 › 库存","数据 › 库存报表"],"label":"变动明细","task":"追踪每次库存变化的原因、时间和关联单据。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"P21","paths":["商品 › 库存","数据 › 库存报表"],"label":"批次查询","task":"按商品批次查数量及批次信息。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P22","paths":["商品 › 库存"],"label":"大卖场盘点","task":"组织大型卖场的分区盘点。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P23","paths":["商品 › 库存"],"label":"盘点计划","task":"安排盘点范围、时间和货架任务。","controls":["创建盘点计划","批量创建","货架/堆头管理","查询","重置"],"evidence":"已看页面"},
+  {"id":"P24","paths":["商品 › 库存"],"label":"盘点模板","task":"保存重复使用的盘点商品范围。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P25","paths":["商品 › 库存"],"label":"盘点历史","task":"核对盘点结果、差异和审核记录。","controls":["审核设置","导出","高级","查询"],"evidence":"已看页面"},
+  {"id":"P26","paths":["商品 › 库存","数据 › 库存报表"],"label":"商品报损","task":"查看并登记商品损耗，核对报损原因及阈值。","controls":["商品报损记录","商品报损统计","报损原因设置","导出","报损阈值设置","高级","查询"],"evidence":"已看页面"},
+  {"id":"P27","paths":["商品 › 库存","数据 › 库存报表"],"label":"寄存统计","task":"汇总顾客寄存商品的数量。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P28","paths":["商品 › 库存","数据 › 库存报表"],"label":"寄存取明细","task":"逐笔核对顾客存入或取出的商品。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P29","paths":["商品 › 库存","数据 › 库存报表"],"label":"商品分析","task":"分析商品的库存和销售表现。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P30","paths":["商品 › 库存"],"label":"库存上下限调整","task":"调整指定商品的最低和最高库存。","controls":["添加商品","批量导入","保存设置"],"evidence":"已看页面"},
+  {"id":"P31","paths":["商品 › 库存"],"label":"订货商品配货明细表","task":"核对每家门店的订货量和实际配货量。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P32","paths":["商品 › 货流"],"label":"供货商资料","task":"查找和维护供货商档案。","controls":["查询","批量操作","编辑"],"evidence":"已看页面"},
+  {"id":"P33","paths":["商品 › 货流"],"label":"订货价设置","task":"维护门店订货时采用的价格。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P34","paths":["商品 › 货流","数据 › 货流报表"],"label":"门店订货","task":"处理门店向上级或仓库提交的订货需求。","controls":["订货单类型设置","导出","查询"],"evidence":"已看页面"},
+  {"id":"P35","paths":["商品 › 货流"],"label":"拣货汇总","task":"将多个订货需求汇总为拣货清单。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P36","paths":["商品 › 货流"],"label":"订货模板","task":"保存常用订货商品组合。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P37","paths":["商品 › 货流","数据 › 货流报表"],"label":"采购单","task":"建立采购单，查订购明细和到货进度。实际入库另选货流管理。","controls":["新增","导出","查询","更多搜索","批量操作"],"evidence":"已看页面"},
+  {"id":"P38","paths":["商品 › 货流","数据 › 货流报表"],"label":"货流管理","task":"分开选择进货收货、跨店调货、配货、出库和挂单查询。","controls":["进货","调货","配货","出库","导出","挂单记录","高级","查询","高级搜索","查询方案"],"evidence":"已看页面"},
+  {"id":"P39","paths":["商品 › 货流","数据 › 货流报表"],"label":"出入库明细","task":"按商品追溯进出库数量及关联货单。","controls":["更多操作","高级","查询","更多搜索"],"evidence":"已看页面"},
+  {"id":"P40","paths":["商品 › 货流","数据 › 货流报表"],"label":"商品调货统计","task":"汇总门店之间调拨的商品和数量。","controls":["导出","查询","更多搜索"],"evidence":"已看页面"},
+  {"id":"P41","paths":["商品 › 货流","数据 › 货流报表"],"label":"供货商结算","task":"对照供货商货单、应付款与结算记录。","controls":["结算","结算记录","导出Excel","查询"],"evidence":"已看页面"},
+  {"id":"P42","paths":["商品 › 货流","数据 › 货流报表"],"label":"进货价分析","task":"按商品和供货商比较采购成本变化。","controls":[],"evidence":"侧栏入口"},
+  {"id":"P43","paths":["商品 › 货流","数据 › 货流报表"],"label":"门店对账","task":"对照门店之间的货流与往来金额。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"P44","paths":["商品 › 货流"],"label":"流程设置","task":"查看和设置订货、采购审核、出入库确认等流程。","controls":["重置","提交订单","采购审核","入库操作","入库确认","完成","订单审核","配货","出库确认"],"evidence":"已看页面"},
+  {"id":"M01","paths":["会员 › 常用入口","数据 › 会员报表"],"label":"会员概览","task":"看会员规模、增长、消费和活跃情况。","controls":["招募新会员","提高回购率","提升消费体验","提升活跃率","设置"],"evidence":"已看页面"},
+  {"id":"M02","paths":["会员 › 常用入口"],"label":"散客概览","task":"了解非会员消费情况及其占比。","controls":[],"evidence":"侧栏入口","note":"首页另见「免费体验」「立即联系开通」。"},
+  {"id":"M03","paths":["会员 › 常用入口"],"label":"会员体系","task":"查阅会员体系的组成和使用说明。","controls":["前往查阅"],"evidence":"已看页面"},
+  {"id":"M04","paths":["会员 › 会员中心"],"label":"会员资料","task":"查找会员，维护会员档案及自定义字段。","controls":["新增","导入","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"M05","paths":["会员 › 会员中心"],"label":"会员设置","task":"设置会员管理规则和档案字段。","controls":["创建标签组","添加标题","编辑","删除"],"evidence":"已看页面"},
+  {"id":"M06","paths":["会员 › 会员中心"],"label":"微会员卡","task":"管理微信端的会员卡展示和使用设置。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M07","paths":["会员 › 会员中心","数据 › 会员报表"],"label":"会员对账","task":"逐笔核对会员消费、充值等账户变动。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"M08","paths":["会员 › 会员中心"],"label":"分配公海会员","task":"将未归属指定导购的会员分给导购跟进。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M09","paths":["会员 › 权益互动"],"label":"等级管理","task":"维护会员等级、折扣和相关权益。","controls":["新增等级","配置升降级规则","更多升级方式","回到旧版"],"evidence":"已看页面"},
+  {"id":"M10","paths":["会员 › 权益互动"],"label":"积分规则","task":"设置购物获得积分与使用积分的规则。","controls":["高级","复制到门店"],"evidence":"已看页面"},
+  {"id":"M11","paths":["会员 › 权益互动"],"label":"充值规则","task":"维护储值充值档位及赠送条件。","controls":["创建充值规则","查询"],"evidence":"已看页面"},
+  {"id":"M12","paths":["会员 › 权益互动"],"label":"每日签到","task":"配置会员签到与奖励条件。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M13","paths":["会员 › 权益互动"],"label":"积分商城","task":"管理可用积分兑换的商品或权益。","controls":["复制到","兑换优惠券","兑换礼品包","兑换商品","配送设置","添加","查询"],"evidence":"已看页面"},
+  {"id":"M14","paths":["会员 › 权益互动"],"label":"积分抽奖","task":"设置积分抽奖活动及奖品。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M15","paths":["会员 › 权益互动"],"label":"完善信息奖励","task":"设置补全个人资料后可以领取的奖励。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M16","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员RFM分析","task":"按最近消费、消费频率和消费金额区分会员群体。","controls":["编辑查询条件","导出"],"evidence":"已看页面"},
+  {"id":"M17","paths":["会员 › 统计报表"],"label":"会员消费占比分析","task":"比较会员与非会员的消费贡献。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M18","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"客单价分析","task":"比较不同会员群体的人均消费。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M19","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"近期消费时间","task":"找出近期到店或长期未消费的会员。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M20","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员增长统计","task":"按时间和门店查看新会员增长。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M21","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员消费汇总","task":"汇总会员消费次数与金额。","controls":["查询"],"evidence":"已看页面"},
+  {"id":"M22","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员构成分析","task":"查看会员群体的构成及分布。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M23","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员储值统计","task":"按门店或时段汇总储值和余额变动。","controls":["导出","高级","查询"],"evidence":"已看页面"},
+  {"id":"M24","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员充值明细","task":"逐笔核对会员充值与赠送金额。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"M25","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"储值卡分析","task":"对比储值卡充值和消费使用情况。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M26","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"积分使用记录","task":"查询积分在何时、因何被扣除。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"M27","paths":["会员 › 统计报表"],"label":"积分获得记录","task":"查询积分的来源及获得记录。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"M28","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"积分分布","task":"查看不同积分区间的会员数量。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M29","paths":["会员 › 统计报表"],"label":"付费升级记录","task":"核对付费升级会员等级的记录。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M30","paths":["会员 › 统计报表","数据 › 营销报表"],"label":"场景营销参与明细","task":"追踪会员参与场景营销活动的明细。","controls":[],"evidence":"侧栏入口"},
+  {"id":"M31","paths":["会员 › 统计报表","数据 › 高级报表"],"label":"门店对账汇总","task":"汇总各门店会员资金往来以供对账。","controls":["导出","查询"],"evidence":"已看页面","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"K01","paths":["营销 › 常用入口"],"label":"工具箱","task":"浏览可用的营销工具及对应场景。","controls":["立即联系开通"],"evidence":"已看页面","note":"页面提示联系开通。"},
+  {"id":"K02","paths":["营销 › 常用入口"],"label":"活动管理","task":"集中查看营销活动及当前进度。","controls":[],"evidence":"已看页面","note":"未确认具体操作。"},
+  {"id":"K03","paths":["营销 › 常用入口"],"label":"全年营销","task":"规划全年营销主题和活动安排。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K04","paths":["营销 › 常用入口"],"label":"营销日历","task":"按日期查看营销活动排期。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K05","paths":["营销 › 常用入口"],"label":"海报图库","task":"查找可用于营销的海报与模板。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K06","paths":["营销 › 常用入口","数据 › 营销报表"],"label":"营销数据","task":"比较促销与营销活动的整体表现。","controls":["更多","效果统计","前往营销"],"evidence":"已看页面"},
+  {"id":"K07","paths":["营销 › 企微运营"],"label":"门店渠道码","task":"管理各门店用于引流的企业微信渠道码。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K08","paths":["营销 › 企微运营"],"label":"社群活码","task":"设置可持续使用的社群入口二维码。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K09","paths":["营销 › 企微运营"],"label":"群标签管理","task":"为企业微信群维护分类标签。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K10","paths":["营销 › 企微运营"],"label":"入群欢迎语","task":"设置新成员进群后收到的欢迎信息。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K11","paths":["营销 › 企微运营"],"label":"许可管理","task":"管理企业微信相关使用许可。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K12","paths":["营销 › 常规"],"label":"促销活动","task":"创建和管理商品促销、优惠及适用范围。","controls":["创建促销","套餐排序","套餐分类","促销明细查询","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"K13","paths":["营销 › 常规"],"label":"促销批量管理","task":"对多个活动统一调整适用门店等设置。","controls":["高级","查询","高级搜索","批量操作"],"evidence":"已看页面"},
+  {"id":"K14","paths":["营销 › 常规"],"label":"精准营销","task":"按条件筛选目标顾客并规划触达。","controls":["群发短信","立即下达","切换旧版"],"evidence":"已看页面"},
+  {"id":"K15","paths":["营销 › 常规"],"label":"精准营销记录","task":"核对精准营销的执行记录。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K16","paths":["营销 › 常规"],"label":"场景营销","task":"按消费或会员行为设置触发式活动。","controls":["立即创建"],"evidence":"已看页面"},
+  {"id":"K17","paths":["营销 › 常规"],"label":"自动通知","task":"管理满足条件后自动提醒的规则。","controls":["新增","导入","导出","查询"],"evidence":"已看页面"},
+  {"id":"K18","paths":["营销 › 常规"],"label":"推荐商品策略","task":"设置向客户推荐商品的条件。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K19","paths":["营销 › 常规"],"label":"短信群发","task":"筛选接收对象并准备群发短信。发送需另行授权。","controls":["重置","推送服务时间规则","功能视频介绍","查询"],"evidence":"已看页面"},
+  {"id":"K20","paths":["营销 › 常规"],"label":"短信发送记录","task":"核对短信发送时间、数量和结果。","controls":["导出","失败重发","查询"],"evidence":"已看页面"},
+  {"id":"K21","paths":["营销 › 营销活动"],"label":"微信场景发券","task":"按微信场景配置优惠券发放。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K22","paths":["营销 › 营销活动"],"label":"邀请有礼","task":"设置老顾客邀请新顾客的奖励。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K23","paths":["营销 › 营销活动"],"label":"拼团","task":"管理多人组团购买活动。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K24","paths":["营销 › 营销活动"],"label":"团购","task":"管理团购商品及适用条件。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K25","paths":["营销 › 营销活动"],"label":"砍价","task":"设置顾客邀请他人助力降价的活动。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K26","paths":["营销 › 营销活动"],"label":"秒杀","task":"设置限时限量抢购活动。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K27","paths":["营销 › 营销活动"],"label":"预售","task":"管理预售项目和参与条件，区分预售与普通销售。","controls":["新增预售","效果分析","活动订单","查询"],"evidence":"已看页面"},
+  {"id":"K28","paths":["营销 › 营销活动"],"label":"积点卡","task":"配置集点、满点及奖励兑换条件。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K29","paths":["营销 › 营销活动"],"label":"裂变优惠券","task":"设置分享后继续发放的优惠券。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K30","paths":["营销 › 营销活动"],"label":"助力瓜分优惠券","task":"配置邀请助力、共同瓜分的优惠券。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K31","paths":["营销 › 营销活动"],"label":"盲盒福袋","task":"维护盲盒或福袋的活动内容。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K32","paths":["营销 › 营销活动"],"label":"集字游戏","task":"管理集字玩法和奖品。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K33","paths":["营销 › 营销活动"],"label":"社区团购","task":"设置面向社区的团购活动。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K34","paths":["营销 › 营销活动"],"label":"问卷调研","task":"制作问卷并查看调研反馈。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K35","paths":["营销 › 三方团购"],"label":"美团团购(餐饮)","task":"对接美团餐饮团购业务。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K36","paths":["营销 › 三方团购"],"label":"美团团购对账(餐饮)","task":"核对美团餐饮团购核销及结算。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K37","paths":["营销 › 三方团购"],"label":"美团团购(综合)","task":"管理美团综合类团购业务。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K38","paths":["营销 › 三方团购"],"label":"美团品牌会员","task":"查看美团品牌会员对接选项。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K39","paths":["营销 › 三方团购","应用 › 更多应用"],"label":"抖音团购","task":"管理抖音团购对接和核销相关设置。","controls":[],"evidence":"侧栏入口","note":"应用卡片显示「免费试用」。"},
+  {"id":"K40","paths":["营销 › 三方团购"],"label":"快手团购","task":"管理快手团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K41","paths":["营销 › 三方团购"],"label":"支付宝团购","task":"管理支付宝团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K42","paths":["营销 › 三方团购"],"label":"淘宝闪购团购","task":"管理淘宝闪购团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K43","paths":["营销 › 三方团购"],"label":"京东团购","task":"管理京东团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K44","paths":["营销 › 三方团购"],"label":"高德团购","task":"管理高德团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K45","paths":["营销 › 三方团购"],"label":"小红书团购","task":"管理小红书团购对接。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K46","paths":["营销 › 卡券管理"],"label":"次卡","task":"管理按次使用的商品和权益，查看对应记录。","controls":["新增次卡","次卡统计","次卡购买明细","次卡使用明细","会员次卡持明细","查询"],"evidence":"已看页面"},
+  {"id":"K47","paths":["营销 › 卡券管理"],"label":"优惠券","task":"管理优惠券规则、发放及使用情况。","controls":["创建优惠券","优惠券统计","核销明细","销售明细","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"K48","paths":["营销 › 卡券管理"],"label":"购物卡","task":"管理购物卡及相关使用规则。","controls":["新增购物卡","购物卡统计","购物卡对账","编辑"],"evidence":"已看页面"},
+  {"id":"K49","paths":["营销 › 卡券管理"],"label":"权益卡","task":"维护权益卡包含的权益与适用条件。","controls":["新增权益卡","制卡明细","核销明细","转赠记录","编辑","删除"],"evidence":"已看页面"},
+  {"id":"K50","paths":["营销 › 卡券管理"],"label":"预付卡","task":"管理预付卡规则和相关业务。","controls":["创建预付卡","复制预付卡","售退卡明细","预付卡消费明细","门店统计","绑定记录","查询"],"evidence":"已看页面"},
+  {"id":"K51","paths":["营销 › 卡券管理"],"label":"礼品包","task":"管理由多种权益或商品组成的礼包。","controls":["创建礼品包","销售明细","查询","编辑"],"evidence":"已看页面"},
+  {"id":"K52","paths":["营销 › 推广"],"label":"营销通管理","task":"查阅营销通相关功能及管理选项。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K53","paths":["营销 › 推广"],"label":"推广员","task":"维护推广人员和推广关系。","controls":[],"evidence":"侧栏入口"},
+  {"id":"K54","paths":["营销 › 推广"],"label":"商户联盟","task":"管理合作商户之间的联合推广。","controls":[],"evidence":"侧栏入口"},
+  {"id":"E01","paths":["员工 › 员工中心"],"label":"收银员资料","task":"管理收银员资料和收银权限。","controls":["新建收银员","员工角色","参数设置","编辑","删除"],"evidence":"已看页面"},
+  {"id":"E02","paths":["员工 › 员工中心"],"label":"导购员资料","task":"维护导购人员资料。","controls":["新增导购员","导购标签管理","提成方式设置","查询","编辑"],"evidence":"已看页面"},
+  {"id":"E03","paths":["员工 › 员工中心"],"label":"安排员工任务","task":"安排并跟踪员工任务。","controls":["去开通","去绑定","通知预览","创建回访任务","查看回访结果","立即发送"],"evidence":"已看页面","note":"页面含开通、绑定提示，待核实前置条件。"},
+  {"id":"E04","paths":["员工 › 员工业绩","数据 › 员工业绩"],"label":"收银员业绩","task":"按收银员统计交易业绩。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"E05","paths":["员工 › 员工业绩","数据 › 员工业绩"],"label":"导购员绩效","task":"按导购员比较销售和绩效。","controls":[],"evidence":"侧栏入口"},
+  {"id":"E06","paths":["员工 › 员工业绩","数据 › 员工业绩"],"label":"导购明细","task":"核对每笔销售对应的导购记录。","controls":["导出","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"F01","paths":["财务 › 结算"],"label":"商家结算明细","task":"查商户应结金额与实际结算明细。","controls":[],"evidence":"侧栏入口"},
+  {"id":"F02","paths":["财务 › 分账管理"],"label":"分账系统介绍","task":"了解交易分账服务及使用条件。","controls":[],"evidence":"侧栏入口"},
+  {"id":"F03","paths":["财务 › 总账管理"],"label":"总账","task":"查看总账服务入口与财务管理选项。","controls":[],"evidence":"已看页面","note":"未确认具体操作。"},
+  {"id":"T01","paths":["设置 › 门店"],"label":"门店广告","task":"配置门店和副屏展示的广告内容。","controls":["新增","查询"],"evidence":"已看页面"},
+  {"id":"T02","paths":["设置 › 门店"],"label":"收银端公告","task":"管理发往收银端的门店公告。","controls":["新增通知"],"evidence":"已看页面"},
+  {"id":"T03","paths":["设置 › 门店"],"label":"收款码","task":"设置用于门店收款的二维码。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T04","paths":["设置 › 门店挂账"],"label":"挂账管理","task":"管理挂账对象与欠款业务。","controls":["创建挂账人","设置挂账限额","挂账设置","挂账总明细","导出","导入"],"evidence":"已看页面"},
+  {"id":"T05","paths":["设置 › 门店挂账"],"label":"挂账明细报表","task":"查每笔挂账和相关往来明细。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"T06","paths":["设置 › 网店"],"label":"基础设置","task":"配置网店基本经营信息。","controls":["复制到","去续费","上传图片","编辑","上传","设置"],"evidence":"已看页面","note":"页面含续费入口。"},
+  {"id":"T07","paths":["设置 › 网店"],"label":"网店装修","task":"调整网店页面、栏目和展示内容。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T08","paths":["设置 › 网店"],"label":"小程序装修","task":"调整小程序页面和展示内容。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T09","paths":["设置 › 网店"],"label":"网店公告","task":"设置顾客在网店看到的公告。","controls":["新增提醒"],"evidence":"已看页面"},
+  {"id":"T10","paths":["设置 › 网店"],"label":"网店广告","task":"管理网店广告及轮播展示。","controls":["新增广告"],"evidence":"已看页面"},
+  {"id":"T11","paths":["设置 › 网店"],"label":"配送管理","task":"配置配送范围、方式和费用。","controls":["复制到门店","自配送","设置商品打包费","添加配送区域","免费配送"],"evidence":"已看页面"},
+  {"id":"T12","paths":["设置 › 网店"],"label":"自助服务","task":"管理顾客自助服务相关设置。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T13","paths":["设置 › 网店"],"label":"自定义热卖","task":"自定义热卖商品展示清单。","controls":["新增"],"evidence":"已看页面"},
+  {"id":"T14","paths":["设置 › 网店"],"label":"自助H5设置","task":"配置手机网页端的自助服务。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T15","paths":["设置 › 网店"],"label":"公众号配置","task":"管理微信公众号连接与配置。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T16","paths":["设置 › 网店"],"label":"外卖平台绑定","task":"查看外卖平台与银豹门店的绑定关系。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T17","paths":["设置 › 网店"],"label":"门店授权映射概览","task":"核对外部平台授权和门店对应关系。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T18","paths":["设置 › 网店"],"label":"商品映射管理","task":"管理外部平台商品与银豹商品的对应关系。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T19","paths":["设置 › 网店"],"label":"接单商品匹配失败明细","task":"排查接单时未匹配到商品的记录。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T20","paths":["设置 › 网店"],"label":"京东商家商品","task":"查看京东商家商品对接入口。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T21","paths":["设置 › 系统"],"label":"连锁管理","task":"查看连锁门店关系和统一管理设置。","controls":["新增门店","导出","划拨短信","查询","全部共享","编辑","确认复制"],"evidence":"已看页面"},
+  {"id":"T22","paths":["设置 › 系统"],"label":"系统设置","task":"查看和配置门店系统通用规则。","controls":["编辑","开启","不开启","报损原因设置","上传"],"evidence":"已看页面"},
+  {"id":"T23","paths":["设置 › 系统"],"label":"账户管理","task":"核对当前账号、门店资料及账户设置。","controls":["我的店铺","会员短信","登录密码","绑定手机","绑定邮箱","店铺名称","所属时区","账单明细","编辑","清空"],"evidence":"已看页面","note":"多个服务分项显示未开通或过期，需分别核实。"},
+  {"id":"T24","paths":["设置 › 系统"],"label":"支付方式","task":"维护收银可选的支付方式。","controls":["排序"],"evidence":"已看页面"},
+  {"id":"T25","paths":["设置 › 系统"],"label":"秤参数设置","task":"管理电子秤相关参数。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T26","paths":["设置 › 系统"],"label":"发票配置","task":"设置发票及开票相关选项。","controls":[],"evidence":"侧栏入口"},
+  {"id":"T27","paths":["设置 › 系统","数据 › 日常数据"],"label":"操作日志","task":"追查后台操作的时间、操作者和动作。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"T28","paths":["设置 › 系统"],"label":"推送通知设置","task":"管理系统推送通知选项。","controls":["复制到门店","立即充值","余额不足提醒","短信签名","使用指引"],"evidence":"已看页面"},
+  {"id":"T29","paths":["设置 › 系统"],"label":"使用参数设置","task":"核对后台提供的业务使用参数。","controls":["编辑"],"evidence":"已看页面"},
+  {"id":"T30","paths":["设置 › 系统"],"label":"票据打印模板","task":"查看并调整收银票据的打印版式。","controls":["同步设置","编辑"],"evidence":"已看页面"},
+  {"id":"T31","paths":["设置 › 系统"],"label":"支付宝碰一下配置","task":"管理支付宝碰一下设备或支付配置。","controls":[],"evidence":"侧栏入口"},
+  {"id":"C01","paths":["定制 › 常用入口","数据 › 高级报表"],"label":"分类销售概览","task":"按分类查看定制销售汇总。","controls":["导出","查询"],"evidence":"已看页面","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"C02","paths":["定制 › 常用入口","数据 › 高级报表"],"label":"单据时段查询","task":"按时间段查找销售单据。","controls":["导出","查询"],"evidence":"已看页面","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D01","paths":["数据 › 日常数据"],"label":"现金收支","task":"对照现金收入、支出和记录。","controls":[],"evidence":"数据入口"},
+  {"id":"D02","paths":["数据 › 销售报表"],"label":"在线支付需退款单","task":"排查在线支付中等待退款的单据。","controls":[],"evidence":"数据入口"},
+  {"id":"D03","paths":["数据 › 营销报表"],"label":"次卡概况","task":"汇总次卡销售和使用情况。","controls":[],"evidence":"数据入口"},
+  {"id":"D04","paths":["数据 › 营销报表"],"label":"购物卡概况","task":"概览购物卡业务表现。","controls":[],"evidence":"数据入口"},
+  {"id":"D05","paths":["数据 › 营销报表"],"label":"预付卡销售明细","task":"核对每笔预付卡销售。","controls":[],"evidence":"数据入口"},
+  {"id":"D06","paths":["数据 › 营销报表"],"label":"分享拉新统计","task":"查看通过分享带来的新顾客。","controls":[],"evidence":"数据入口"},
+  {"id":"D07","paths":["数据 › 营销报表"],"label":"拼团效果分析","task":"比较拼团活动的效果。","controls":[],"evidence":"数据入口"},
+  {"id":"D08","paths":["数据 › 营销报表"],"label":"团购效果分析","task":"比较团购活动的效果。","controls":[],"evidence":"数据入口"},
+  {"id":"D09","paths":["数据 › 高级报表"],"label":"商品ABC分析统计","task":"按贡献度对商品进行 ABC 分类。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D10","paths":["数据 › 高级报表"],"label":"商品营收日报","task":"查看逐日商品营收。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D11","paths":["数据 › 高级报表"],"label":"商品动销分析","task":"对比商品的销售活跃度和滞销情况。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D12","paths":["数据 › 高级报表"],"label":"销售趋势分析","task":"查看销售指标随时间的走势。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D13","paths":["数据 › 高级报表"],"label":"会员余额对账","task":"核对会员余额的增减和结余。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D14","paths":["数据 › 高级报表"],"label":"会员余额跨店结算","task":"核对会员跨店使用余额产生的结算。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D15","paths":["数据 › 高级报表"],"label":"商品进销存对账","task":"对照商品采购、销售及库存结余。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D16","paths":["数据 › 高级报表"],"label":"预付卡对账","task":"核对预付卡相关款项。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D17","paths":["数据 › 高级报表"],"label":"购物卡对账","task":"核对购物卡相关款项。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D18","paths":["数据 › 高级报表"],"label":"会员分析报表","task":"分析会员群体与消费表现。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D19","paths":["数据 › 高级报表"],"label":"历史销售单据","task":"查阅历史期间的销售单据。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D20","paths":["数据 › 高级报表"],"label":"门店经营利润表","task":"查看各门店经营收入、成本和利润。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D21","paths":["数据 › 高级报表"],"label":"抖音券核销统计","task":"统计抖音券的核销情况。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D22","paths":["数据 › 高级报表"],"label":"会员积分对账","task":"对照会员积分获得、扣减和结余。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D23","paths":["数据 › 高级报表"],"label":"营业收入报表","task":"查看营业收入及构成。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D24","paths":["数据 › 高级报表"],"label":"历史库存统计","task":"回看指定时间的库存统计。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D25","paths":["数据 › 高级报表"],"label":"营运分析","task":"综合查看门店营运指标。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D26","paths":["数据 › 高级报表"],"label":"销利存趋势分析","task":"比较销售、利润和库存的变化趋势。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D27","paths":["数据 › 高级报表"],"label":"营业额与毛利率","task":"对比营业额和毛利率。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D28","paths":["数据 › 高级报表"],"label":"交易量与票单价","task":"比较交易笔数与每笔销售金额。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D29","paths":["数据 › 高级报表"],"label":"成本与成本率","task":"追踪成本金额和成本占比。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D30","paths":["数据 › 高级报表"],"label":"报损与报损率","task":"追踪报损金额和报损占比。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D31","paths":["数据 › 高级报表"],"label":"高峰期趋势分析","task":"查找经营高峰期变化。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D32","paths":["数据 › 高级报表"],"label":"消费月汇总","task":"按月汇总消费数据。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D33","paths":["数据 › 高级报表"],"label":"费用录入","task":"登记门店费用，影响财务记录。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D34","paths":["数据 › 高级报表"],"label":"周报","task":"汇总每周经营表现。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D35","paths":["数据 › 高级报表"],"label":"财务营业成本分析","task":"分析营业成本及结构。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D36","paths":["数据 › 高级报表"],"label":"商品销售与报损分析","task":"对比商品销量和报损情况。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D37","paths":["数据 › 高级报表"],"label":"客流时段分析","task":"按时段分析到店客流。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"D38","paths":["数据 › 高级报表"],"label":"时段商品分析","task":"比较不同时段的商品销售表现。","controls":[],"evidence":"数据入口","note":"高级报表的订阅及此项权限待核。"},
+  {"id":"A01","paths":["应用 › 热门推荐"],"label":"银豹数据BI","task":"经营数据分析与可视化。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A02","paths":["应用 › 热门推荐"],"label":"云财务","task":"对接门店经营和财务记录。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A03","paths":["应用 › 热门推荐"],"label":"银豹收银系统海外专业版","task":"海外门店收银专业版服务。","controls":["已开通"],"evidence":"应用卡片"},
+  {"id":"A04","paths":["应用 › 热门推荐"],"label":"小程序装修服务","task":"调整小程序店面和展示设计。","controls":["立即开通"],"evidence":"应用卡片"},
+  {"id":"A05","paths":["应用 › 热门推荐"],"label":"ERP云生产系统","task":"衔接门店与工厂的生产、订单和进度。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A06","paths":["应用 › 热门推荐"],"label":"银豹电子发票","task":"提供电子开票服务。","controls":["立即开通"],"evidence":"应用卡片"},
+  {"id":"A07","paths":["应用 › 热门推荐"],"label":"会员短信","task":"为会员通知和营销短信充值。","controls":["立即充值"],"evidence":"应用卡片"},
+  {"id":"A08","paths":["应用 › 热门推荐"],"label":"银豹巡店系统","task":"安排巡店及跟进检查结果。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A09","paths":["应用 › 更多应用"],"label":"合伙人","task":"管理分销合作与推广分成。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A10","paths":["应用 › 更多应用"],"label":"礼品卡小程序","task":"通过小程序使用或赠送礼品卡。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A11","paths":["应用 › 更多应用"],"label":"银豹门店助手","task":"用企业微信开展门店客户服务。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A12","paths":["应用 › 更多应用"],"label":"银豹客户数据营销中台","task":"汇总客户数据，开展分群运营。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A13","paths":["应用 › 更多应用"],"label":"银豹高级报表","task":"使用更细的经营、财务及库存报表。","controls":["立即开通"],"evidence":"应用卡片"},
+  {"id":"A14","paths":["应用 › 更多应用"],"label":"小程序高级营销工具","task":"在小程序中开展互动营销。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A15","paths":["应用 › 更多应用"],"label":"银豹点餐小程序","task":"提供小程序点餐服务。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"A16","paths":["应用 › 更多应用"],"label":"OCR表格识别入库","task":"识别进货单表格，辅助制作入库单。","controls":["立即充值"],"evidence":"应用卡片"},
+  {"id":"A17","paths":["应用 › 更多应用"],"label":"银豹RFID","task":"用电子标签识别及管理单件商品。","controls":["免费试用"],"evidence":"应用卡片"},
+  {"id":"N01","paths":["配置 › 菜单配置"],"label":"选择菜单与设置显隐","task":"查看当前布局，选择菜单并设置二级菜单显示范围。","controls":["当前菜单","精简菜单","全部菜单","保存配置"],"evidence":"配置页"},
+  {"id":"N02","paths":["配置 › 菜单配置"],"label":"复制菜单到门店","task":"把菜单配置复制到选定门店，需单独核对接收门店。","controls":["请选择目标门店","确认复制"],"evidence":"配置页"},
+  {"id":"X01","paths":["CDP › 顶部导航"],"label":"CDP","task":"客户数据平台入口。未核实其内部菜单、订阅及授权。","controls":[],"evidence":"顶部入口"}
+]
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const rows = JSON.parse($('features').textContent);
+const storageKey = 'p9.pospal.london.20261214.v1';
+const priorities = ['优先','以后','不做'];
+const labels = ['全部','待定',...priorities,'已标记'];
+const modules = ['全部功能', ...new Set(rows.map(r => r.paths[0].split(' › ')[0]))];
+const paths = [...new Set(rows.flatMap(r => r.paths))];
+let area = modules[0], filter = labels[0], toastTimer;
+let stored = {};
+try { stored = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; }
+catch { $('memoryWarning').hidden = false; }
+const choices = {};
+for (const r of rows) {
+  const saved = stored[r.id] || {priority:r.defaultPriority};
+  choices[r.id] = {
+    priority: priorities.includes(saved.priority) ? saved.priority : '',
+    actions: r.controls.filter(a => Array.isArray(saved.actions) && saved.actions.includes(a)),
+    note: typeof saved.note === 'string' ? saved.note.slice(0,240) : ''
+  };
+}
+function marked(c) { return Boolean(c.priority || c.note.trim() || c.actions.length); }
+function changed() {
+  // Keep explicit deselections of preselected items across reloads.
+  const keep = rows.filter(r => r.defaultPriority || marked(choices[r.id]));
+  try { localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(keep.map(r => [r.id,choices[r.id]])))); }
+  catch { $('memoryWarning').hidden = false; }
+  progress();
+}
+function progress() {
+  const tally = priorities.map(p => Object.values(choices).filter(c => c.priority === p).length);
+  const n = tally.reduce((a,b) => a+b,0);
+  $('decided').textContent = n+' / '+rows.length;
+  $('bar').style.width = (100*n/rows.length)+'%';
+  ['first','later','skip'].forEach((id,i) => $(id).textContent = tally[i]);
+}
+function notify(message) {
+  clearTimeout(toastTimer);
+  $('status').textContent = message;
+  toastTimer = setTimeout(() => $('status').textContent = '', 2800);
+}
+function element(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function press(button,active) { button.setAttribute('aria-pressed',String(active)); }
+function inArea(path, name) { return name === modules[0] || path.startsWith(name+' › '); }
+function selectArea(name) {
+  area = name;
+  $('mobileModules').value = area;
+  $('group').replaceChildren(new Option('全部分组',''));
+  for (const p of paths) if (inArea(p, area)) {
+    $('group').add(new Option(area === modules[0] ? p : p.split(' › ')[1],p));
+  }
+  render(true);
+}
+for (const name of modules) {
+  const count = rows.filter(r => r.paths.some(p => inArea(p,name))).length;
+  const button = element('button','',name);
+  button.dataset.name = name;
+  button.append(element('span','navCount',count));
+  button.onclick = () => selectArea(name);
+  $('modules').append(button);
+  $('mobileModules').add(new Option(name+' · '+count,name));
+}
+for (const f of labels) {
+  const button = element('button','',f);
+  button.onclick = () => { filter = f; render(true); };
+  $('filters').append(button);
+}
+function showRow(r) {
+  const c = choices[r.id];
+  const article = element('article','item');
+  article.id = r.id;
+  article.dataset.choice = c.priority;
+  const main = element('div');
+  const title = element('div','title');
+  const badge = r.evidence === '已看页面' ? 'seen' : r.evidence === '应用卡片' ? 'card' : '';
+  title.append(element('code','',r.id),element('h2','',r.label),element('span','badge '+badge,r.evidence));
+  const ordered = r.paths.slice().sort((a,b) => Number(inArea(b,area))-Number(inArea(a,area)));
+  main.append(title,element('p','path',ordered.join('　/　')),element('p','desc',r.task));
+  if (r.note) main.append(element('p','note',r.note));
+  if (r.evidence === '应用卡片') {
+    main.append(element('p','note','卡片显示「'+r.controls.join('、')+'」'));
+  } else if (r.controls.length) {
+    const chips = element('div','chips');
+    chips.setAttribute('role','group');
+    chips.setAttribute('aria-label',r.label+' 的范围');
+    for (const action of r.controls) {
+      const chip = element('button','',action);
+      chip.title = '选择范围 · '+action;
+      press(chip,c.actions.includes(action));
+      chip.onclick = () => {
+        const on = !c.actions.includes(action);
+        if (on) c.actions.push(action);
+        else c.actions = c.actions.filter(a => a !== action);
+        press(chip,on);
+        changed();
+        if (filter === '已标记' && !marked(c)) render();
+      };
+      chips.append(chip);
+    }
+    main.append(chips);
+  }
+  const right = element('div');
+  const options = element('div','options');
+  options.setAttribute('role','group');
+  options.setAttribute('aria-label',r.label+' 的优先级');
+  for (const p of priorities) {
+    const button = element('button','',p);
+    button.dataset.value = p;
+    press(button,c.priority === p);
+    button.onclick = () => {
+      c.priority = c.priority === p ? '' : p;
+      changed();
+      article.dataset.choice = c.priority;
+      for (const b of options.children) press(b,b.dataset.value === c.priority);
+      if (!matchesFilter(c)) render();
+    };
+    options.append(button);
+  }
+  const note = element('input','memo');
+  note.placeholder = '备注，如仅查询或限定门店';
+  note.setAttribute('aria-label',r.label+' 的备注');
+  note.maxLength = 240;
+  note.value = c.note;
+  note.autocomplete = 'off';
+  note.oninput = () => { c.note = note.value; changed(); };
+  note.onchange = () => { if (!matchesFilter(c)) render(); };
+  right.append(options,note);
+  article.append(main,right);
+  return article;
+}
+function matchesFilter(c) {
+  if (filter === '全部') return true;
+  if (filter === '待定') return !c.priority;
+  if (filter === '已标记') return marked(c);
+  return c.priority === filter;
+}
+function evidenceType(r) {
+  if (r.evidence === '已确认人工操作') return 'manual';
+  if (r.evidence === '已看页面') return 'page';
+  if (r.evidence === '应用卡片') return 'app';
+  if (r.evidence.endsWith('入口')) return 'entry';
+  return 'extra';
+}
+function render(toTop=false) {
+  for (const b of $('modules').children) press(b,b.dataset.name === area);
+  for (const b of $('filters').children) press(b,b.textContent === filter);
+  const group = $('group').value, evidence = $('evidence').value;
+  const terms = $('query').value.trim().toLowerCase().split(/\s+/);
+  const match = rows.filter(r => {
+    const c = choices[r.id];
+    if (!matchesFilter(c) || !r.paths.some(p => inArea(p,area))) return false;
+    if (group && !r.paths.includes(group)) return false;
+    if (evidence === 'app') {
+      if (!r.paths.some(p => inArea(p,'应用'))) return false;
+    } else if (evidence && evidenceType(r) !== evidence) return false;
+    const all = [r.id,r.label,...r.paths,r.task,...r.controls,r.note,r.evidence,c.note].join(' ').toLowerCase();
+    return terms.every(term => all.includes(term));
+  });
+  $('total').textContent = match.length+' 项';
+  $('list').replaceChildren(...match.map(showRow));
+  if (!match.length) $('list').append(element('p','empty','没有符合条件的功能。可以清除筛选后再查。'));
+  if (toTop && document.querySelector('.catalog').getBoundingClientRect().top < 0) {
+    document.querySelector('.catalog').scrollIntoView({block:'start'});
+  }
+}
+$('mobileModules').onchange = e => selectArea(e.target.value);
+$('group').onchange = $('evidence').onchange = $('query').oninput = () => render(true);
+$('reset').onclick = () => {
+  $('query').value = $('evidence').value = '';
+  filter = labels[0];
+  selectArea(modules[0]);
+};
+function csvCell(value) {
+  const text = String(value);
+  const safe = /^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(text) ? "'"+text : text;
+  return '"'+safe.replace(/"/g,'""')+'"';
+}
+function exportCsv() {
+  const data = [['编号','功能','路径','优先级','所选范围','备注','用途','所见证据','可见内容','核对说明']];
+  for (const r of rows) {
+    const c = choices[r.id];
+    data.push([r.id,r.label,r.paths.join(' / '),c.priority||'待定',c.actions.join('、'),c.note,
+      r.task,r.evidence,r.controls.join('、'),r.note||'']);
+  }
+  return '\uFEFF'+data.map(line => line.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
+$('export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([exportCsv()], {type:'text/csv;charset=utf-8'}));
+  const link = element('a');
+  link.href = url;
+  link.download = 'p9-pospal-London-2026-12-14.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),30000);
+  notify('已生成完整清单，共 '+rows.length+' 项');
+};
+function selection() {
+  return rows.filter(r => marked(choices[r.id])).map(r => {
+    const c = choices[r.id];
+    return [r.id+' '+r.label,c.priority||'待定',c.actions.join('、'),c.note.trim()].filter(Boolean).join(' · ');
+  }).join('\n');
+}
+$('copy').onclick = async () => {
+  const text = selection();
+  if (!text) { notify('请先选择功能、动作或填写备注'); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('已复制 '+text.split('\n').length+' 项选择');
+  } catch {
+    const box = $('fallback').querySelector('textarea');
+    box.value = text;
+    $('fallback').showModal();
+    box.select();
+  }
+};
+$('close').onclick = () => $('fallback').close();
+progress();
+selectArea(area);
+</script>
+</body>
+</html>

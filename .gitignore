@@ -1,6 +1,7 @@
 # Local runtime material
 .env
 .env.*
+!/.env.example
 env.txt
 *.pem
 *.key

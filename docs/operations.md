@@ -7,19 +7,19 @@
 | 命令 | 输入与边界 |
 | --- | --- |
 | `capabilities` | 无需配置。返回本版本的命令和模式，不查询当前角色 |
-| `check` | 每个目标门店各写一次 `--store`，只核实当前登录门店 ID |
+| `check` | 每个目标账号各写一次 `--store`，核实门店 ID，工号模式还核实账号和工号 |
 | `products` | 三选一，`--keyword`、`--barcode` 或可重复的 `--product-id`。ID 只能查单店 |
 | `prices impact` | 精确条码和 `--to`，默认仅估算零售价。用可重复的 `--tier` 同时估算指定已有等级价 |
 | `prices plan` | 目标门店、开单方 `--issuer`、原生调价表单任务 `--job`。用各门店最新商品详情核对任务 |
 | `prices simulate` | 仅允许 `--demo`。需要与预览相同的输入以及 `--plan-id`。每次运行均从全新样例开始 |
 
-`RR`、`Roman Road`、`Bow` 指同一门店，`CW`、`Canary Wharf` 指另一家。拒绝重复选择同一门店。没有默认店、隐含全选或总部改价。`--issuer HQ` 只匹配开单方映射，预览不会登录总部验证写权限。
+账号为 `London`、`CW`、`RR`。CW 表示 Canary Wharf，RR 表示 Roman Road。旧名称 Bow 仅作为 RR 的输入别名。London 和 HQ 不自动互换。拒绝重复选择同一门店。没有默认店、隐含全选或总部改价。`--issuer HQ` 只匹配开单方映射，预览不会登录总部验证写权限。
 
 针对已启用商品，按名称查候选，再按精确主码或副码核对。保留前导零、64 位 UID 和每家店自己的记录 ID。
 
 ```bash
 ./p9-pospal check --demo --store RR --store CW
-./p9-pospal products --demo --store Bow --keyword 'Synthetic Box'
+./p9-pospal products --demo --store RR --keyword 'Synthetic Box'
 ./p9-pospal products --demo --store RR --product-id 322
 ./p9-pospal prices impact --demo --store RR --store CW --barcode 000-BOX --to 17.00 --tier 800000000000000002
 ```
@@ -60,26 +60,38 @@
 
 ## 可信执行环境的网页读取
 
-只在已授权的执行环境中配置，禁止把真实值写进仓库、任务提示、命令行参数或日志。以下仅列出变量名。
+从源码运行时，CLI 自动读取本仓库根目录的 `.env`。安装后的命令读取当前工作目录的 `.env`。只在可信目录运行。首次设置时把 [空白模板](../.env.example) 复制为 `.env`，已有文件请保留。仅在本机私下填写。不要把真实值放入 Git、聊天、命令行参数、日志或截图。
+
+```bash
+(umask 077 && test ! -e .env && cp .env.example .env)
+chmod 600 .env
+```
+
+将下表中的 `<店>` 分别换为 `LONDON`、`CW`、`RR`。账号和工号均为文本。用户名、工号和门店数字 ID 是三个不同的字段。
 
 | 变量 | 用途 |
 | --- | --- |
-| `POSPAL_URL` | 已确认的租户 HTTPS 源，当前只接受 `https://<tenant>.pospal.cn`，禁止路径、端口及跨源跳转 |
-| `P9_POSPAL_RR_USER_ID`、`P9_POSPAL_CW_USER_ID` | 预先独立确认的门店 ID，按需要配置，互不相同 |
-| `P9_POSPAL_HQ_USER_ID` | 总部开单预览时才需要的总部 ID |
-| `P9_POSPAL_RR_BLOCK`、`P9_POSPAL_CW_BLOCK` | 可选的凭据块名，默认 `rr`、`cw`。支持已有编号块，需先查明映射。不得以总部凭据代替分店 |
-| `pospal_rr_username`、`pospal_rr_password` 及对应的 `pospal_cw_*` | 默认凭据块的运行时绑定名。仅支持授权的店主 HTTP 登录。员工身份不可自动切换为店主 |
-| `POSPAL_LOGIN_MODE` | 沿用原身份。仅有店主凭据时可推断为 `owner`。员工模式 `staff` 和未明确选择的多重身份会停止 |
-| `POSPAL_CREDENTIALS_FILE` | 可信本地进程可显式选择仓库及当前工作目录之外的私有绝对路径。沿用 P9 凭据格式，按所选块读取，相同条目的运行时绑定优先。不自动扫描文件 |
+| `POSPAL_URL` 或 `POSPAL_<店>_URL` | 已确认的银豹 HTTPS 租户源，形如 `https://<tenant>.pospal.cn`。分账号设置优先。不要填带路径或跳转参数的地址 |
+| `POSPAL_<店>_USER_ID` | 独立确认的银豹门店 ID。登录后必须与当前店身份匹配 |
+| `POSPAL_<店>_ACCOUNT` | 两种登录方式共用的银豹账号名，不附加工号 |
+| `POSPAL_<店>_PASSWORD` | 账号登录 `owner` 的密码 |
+| `POSPAL_<店>_STAFF_ID`、`POSPAL_<店>_STAFF_PASSWORD` | 工号登录 `staff` 的工号和员工密码。保留前导零。无需填写店主密码 |
+| `POSPAL_<店>_LOGIN_MODE` | 可设 `owner` 或 `staff`。只有一套完整凭据时可留空。两套同时存在时必须明确选择 |
+| `POSPAL_CREDENTIALS_FILE` | 可选的进程环境变量，指定另一个仓库外的私有文件绝对路径，替代默认文件 |
 
-一次命令内每家店使用独立内存会话，不导出 Cookie。新进程会通过已有绑定自动登录，遇到交互验证停止。每店先匹配 `/Setting/Info`，随后才允许摘要、分页和商品详情等读取。网页查询使用 POST，因此仅放行 GET 无法完成查价。不要授予不受信任的代码持有店主凭据的权限，CLI 的参数检查只能约束此程序的正常调用。
+`--login-mode` 对本条命令的所有目标账号生效。省略时优先采用各账号的配置，再采用全局 `POSPAL_LOGIN_MODE`。同名运行时绑定优先于文件。缺失、重复或冲突的身份配置会被拒绝，登录受阻时不会换账号或改用店主权限。值按 UTF-8 文本解析，可用引号包住包含空格或特殊符号的值。不会执行命令、插值或自动查找上级目录。
 
-已获真实查询授权并完成私有配置后，可用下列命令核对两店和指定条码。只查一家时只传该店。`BARCODE` 是本次请求的商品条码。
+保留旧的 `P9_POSPAL_<店>_USER_ID`、`P9_POSPAL_<店>_BLOCK` 及 `pospal_<block>_username` / `pospal_<block>_password`。使用自定义块名时，该块控制账号与凭据字段。旧的 HQ 只用作开单方。使用 London 开单时明确填 `--issuer London`，不会自动将 London 加入调价目标。
+
+以下命令仅供已获实际查询授权的环境，`BARCODE` 代表本次商品条码。
 
 ```bash
-./p9-pospal check --web --store RR --store CW
+./p9-pospal check --web --store London
+./p9-pospal check --web --store CW --store RR --login-mode staff
 ./p9-pospal products --web --store RR --store CW --barcode "$BARCODE"
 ```
+
+每个账号使用独立的内存会话，不导出 Cookie。新进程按所选配置登录。工号登录沿用 P9 Staff 网页流程，核对首页显示的账号、工号和门店身份。所有业务读取前核对 `/Setting/Info`。若员工不可见该页面或出现验证挑战，命令停止。查询使用 POST，仅放行 GET 无法完成查价。离线用例已覆盖两种登录方式，London 浏览器会话只用于菜单核对，不代表 CLI 已通过在线登录验收。
 
 ## Codex Cloud 接入方案
 

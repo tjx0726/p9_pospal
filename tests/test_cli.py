@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -42,6 +43,11 @@ def run(*args, env=None):
 class CliTests(unittest.TestCase):
     def setUp(self):
         # Even a regression must not contact an actual host.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        private = patch("p9_pospal.stores.project_env", return_value=Path(folder.name) / ".env")
+        private.start()
+        self.addCleanup(private.stop)
         guard = patch("urllib.request.build_opener", side_effect=AssertionError("Offline test"))
         self.transport = guard.start()
         self.addCleanup(guard.stop)
