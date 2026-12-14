@@ -1,0 +1,36 @@
+# Local runtime material
+.env
+.env.*
+env.txt
+*.pem
+*.key
+*credentials*
+*cookie*
+*session*
+*journal*
+*.log
+*.jsonl
+*.sqlite*
+private/
+.local/
+outputs/
+artifacts/
+*.har
+*.csv
+*.xlsx
+*.json
+!examples/price.json
+!p9_pospal/demo_products.json
+!tests/fixtures/*.json
+# Tooling
+__pycache__/
+*.py[cod]
+.venv/
+.uv-cache/
+.ruff_cache/
+.pytest_cache/
+.coverage*
+*.egg-info/
+build/
+dist/
+.DS_Store
