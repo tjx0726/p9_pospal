@@ -153,7 +153,9 @@ class AccountTests(unittest.TestCase):
             ("London", "staff", "STAFF_SETUP_REQUIRED"),
             ("CW", "owner", "QUERY_SETUP_REQUIRED"),
         ):
-            rc, result = run("check", "--web", "--store", alias, "--login-mode", mode)
+            rc, result = run(
+                "check", "--web", "--profile", alias, "--store", alias, "--login-mode", mode
+            )
             self.assertEqual(rc, 1)
             self.assertEqual(result["stores"][alias]["error"], error)
 
@@ -169,7 +171,9 @@ class AccountTests(unittest.TestCase):
             patch("tests.test_web.ORIGIN", "https://synthetic.pospal.cn"),
             patch("urllib.request.build_opener", side_effect=[london, cw]),
         ):
-            rc, result = run("check", "--web", "--store", "London", "--store", "cw")
+            rc, result = run(
+                "check", "--web", "--profile", "direct", "--store", "London", "--store", "cw"
+            )
         self.assertEqual(rc, 0)
         self.assertEqual(list(result["stores"]), ["London", "CW"])
         self.assertTrue(result["complete"])
@@ -200,7 +204,9 @@ class AccountTests(unittest.TestCase):
                 patch("tests.test_web.ORIGIN", "https://synthetic.pospal.cn"),
                 patch("urllib.request.build_opener", return_value=service),
             ):
-                rc, result = run("check", "--web", "--store", "cw", "--login-mode", "staff")
+                rc, result = run(
+                    "check", "--web", "--profile", "CW", "--store", "cw", "--login-mode", "staff"
+                )
             self.assertEqual(rc, int(mismatch or refused))
             self.assertNotIn("0019", str(result))
             staff_calls = [fields for method, _, fields in service.calls if method == "staff"]

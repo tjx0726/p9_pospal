@@ -2,18 +2,20 @@
 
 ## 命令及返回值
 
+**先读[查询清单与实测边界](queries.md)。** 默认使用 London 登录。分店专用命令、日期参数、全部查询名称及 INI 设置见该清单。下表保留通用入口和调价预览说明。
+
 `./p9-pospal` 和安装后的 `p9-pospal` 接受相同参数。业务命令必须显式选择 `--demo` 或 `--web`，未配置时直接失败。演示不读取银豹凭据，不会发网络请求。真实查询失败后不会退回演示。
 
 | 命令 | 输入与边界 |
 | --- | --- |
 | `capabilities` | 无需配置。返回本版本的命令和模式，不查询当前角色 |
-| `check` | 每个目标账号各写一次 `--store`，核实门店 ID，工号模式还核实账号和工号 |
+| `check` | 核对登录主体与目标店，工号模式还核实账号和工号 |
 | `products` | 三选一，`--keyword`、`--barcode` 或可重复的 `--product-id`。ID 只能查单店 |
 | `prices impact` | 精确条码和 `--to`，默认仅估算零售价。用可重复的 `--tier` 同时估算指定已有等级价 |
 | `prices plan` | 目标门店、开单方 `--issuer`、原生调价表单任务 `--job`。用各门店最新商品详情核对任务 |
 | `prices simulate` | 仅允许 `--demo`。需要与预览相同的输入以及 `--plan-id`。每次运行均从全新样例开始 |
 
-账号为 `London`、`CW`、`RR`。CW 表示 Canary Wharf，RR 表示 Roman Road。旧名称 Bow 仅作为 RR 的输入别名。London 和 HQ 不自动互换。拒绝重复选择同一门店。没有默认店、隐含全选或总部改价。`--issuer HQ` 只匹配开单方映射，预览不会登录总部验证写权限。
+账号为 `London`、`CW`、`RR`。CW 表示 Canary Wharf，RR 表示 Roman Road。旧名称 Bow 仅作为 RR 的输入别名。London 和 HQ 不自动互换。拒绝重复选择同一门店。London 不隐含全选或总部改价。分店 profile 会锁定目标。`--issuer HQ` 只匹配开单方映射，预览不会登录总部验证写权限。
 
 针对已启用商品，按名称查候选，再按精确主码或副码核对。保留前导零、64 位 UID 和每家店自己的记录 ID。
 
@@ -72,7 +74,7 @@ chmod 600 .env
 | 变量 | 用途 |
 | --- | --- |
 | `POSPAL_URL` 或 `POSPAL_<店>_URL` | 已确认的银豹 HTTPS 租户源，形如 `https://<tenant>.pospal.cn`。分账号设置优先。不要填带路径或跳转参数的地址 |
-| `POSPAL_<店>_USER_ID` | 独立确认的银豹门店 ID。登录后必须与当前店身份匹配 |
+| `POSPAL_<店>_USER_ID` | 独立确认的银豹门店 ID。核对登录主体 ID 和目标分店的可见性 |
 | `POSPAL_<店>_ACCOUNT` | 两种登录方式共用的银豹账号名，不附加工号 |
 | `POSPAL_<店>_PASSWORD` | 账号登录 `owner` 的密码 |
 | `POSPAL_<店>_STAFF_ID`、`POSPAL_<店>_STAFF_PASSWORD` | 工号登录 `staff` 的工号和员工密码。保留前导零。无需填写店主密码 |
@@ -87,11 +89,11 @@ chmod 600 .env
 
 ```bash
 ./p9-pospal check --web --store London
-./p9-pospal check --web --store CW --store RR --login-mode staff
+./p9-pospal check --web --profile direct --store CW --store RR --login-mode staff
 ./p9-pospal products --web --store RR --store CW --barcode "$BARCODE"
 ```
 
-每个账号使用独立的内存会话，不导出 Cookie。新进程按所选配置登录。工号登录沿用 P9 Staff 网页流程，核对首页显示的账号、工号和门店身份。所有业务读取前核对 `/Setting/Info`。若员工不可见该页面或出现验证挑战，命令停止。查询使用 POST，仅放行 GET 无法完成查价。离线用例已覆盖两种登录方式，London 浏览器会话只用于菜单核对，不代表 CLI 已通过在线登录验收。
+每个账号使用独立的内存会话，不导出 Cookie。新进程按所选配置登录。工号登录沿用 P9 Staff 网页流程，核对首页显示的账号、工号和门店身份。读取时通过 `/Setting/Info` 核对登录身份，London 代查还需在读取前后核对门店选择器。若员工不可见该页面或出现验证挑战，命令停止。查询使用 POST，仅放行 GET 无法完成查价。离线用例覆盖两种登录方式。London、CW、RR 已通过本机 owner 独立登录测试。
 
 ## Codex Cloud 接入方案
 

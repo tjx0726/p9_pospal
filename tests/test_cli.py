@@ -145,7 +145,7 @@ class CliTests(unittest.TestCase):
             patch.object(test_web, "ORIGIN", ENV["POSPAL_URL"]),
             patch("urllib.request.build_opener", return_value=service),
         ):
-            rc, result = run("products", "--web", "--store", "RR", "--barcode", "000-ALIAS", env=ENV)
+            rc, result = run("products", "--web", "--profile", "RR", "--barcode", "000-ALIAS", env=ENV)
         self.assertEqual(rc, 0)
         self.assertEqual(result["stores"]["RR"]["products"][0]["id"], "328")
         self.assertEqual(sum(path == "/account/SignIn" for path, *_ in service.calls), 1)
@@ -163,7 +163,9 @@ class CliTests(unittest.TestCase):
             patch.object(test_web, "ORIGIN", ENV["POSPAL_URL"]),
             patch("urllib.request.build_opener", side_effect=[first, second]),
         ):
-            rc, result = run("products", "--web", *BASE[1:], "--keyword", "Box", env=config)
+            rc, result = run(
+                "products", "--web", "--profile", "direct", *BASE[1:], "--keyword", "Box", env=config
+            )
         self.assertEqual(rc, 2)
         self.assertTrue(result["stores"]["RR"]["complete"])
         self.assertEqual(result["stores"]["CW"]["error"], "STORE_MISMATCH")
@@ -206,7 +208,7 @@ class CliTests(unittest.TestCase):
                 patch.object(test_web, "ORIGIN", ENV["POSPAL_URL"]),
                 patch("urllib.request.build_opener", return_value=service),
             ):
-                rc, result = run("products", "--web", "--store", "RR", "--keyword", "Box", env=ENV)
+                rc, result = run("products", "--web", "--profile", "RR", "--keyword", "Box", env=ENV)
             self.assertEqual(rc, 1)
             self.assertIn(
                 result["stores"]["RR"]["error"], ["PRODUCT_CONTRACT", "PRODUCT_SEARCH_CHANGED"]

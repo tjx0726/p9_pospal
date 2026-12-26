@@ -180,7 +180,7 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
     <div>
       <div class="eyebrow"><span class="diamond">♦</span> LONDON &nbsp; / &nbsp; 2026.12.14</div>
       <h1>银豹后台功能清单</h1>
-      <p>为 CLI 选功能。可点选具体动作，再标记优先级。再次点击可取消。</p>
+      <p>已按历史任务预选 14 项，点击「优先」可筛选。可调整具体动作和优先级。</p>
     </div>
     <section class="progress" aria-label="选择进度">
       <div class="progressTitle">已决定 <strong id="decided">—</strong></div>
@@ -193,6 +193,7 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
     <summary>仅核对 London　·　侧栏 195 个入口，已查看 91 个业务页面　·　查看核对范围</summary>
     <p>数据页有 94 个入口，其中 56 个与侧栏同名。应用页有 18 张卡片。合并同名项，保留不同路径，另列概览、菜单配置和 CDP。高级报表的订阅和单项权限待核实。</p>
     <p>「已看页面」表示打开后确认了 London 身份。其他标记指出所见入口或卡片。下方列出部分可见操作和栏目。未核验 CW、RR、写入权限或全部行级菜单。</p>
+    <p>258 个后台选项外另列 3 个业务任务。优先项包含 10 项人工操作或明确委托和 4 项只读核对。任务描述反映开发需求，具体写入入口、定时功能和权限仍需核实。已有本地选择优先。</p>
     <p>选择只用于规划，不连接银豹，不授权操作。建议用备注区分查询与变更。选择保存在当前浏览器，复制只含有选择或备注的项目，CSV 含完整清单。请勿填写凭据或客户资料。</p>
   </details>
   <div class="layout">
@@ -212,7 +213,9 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
           <select id="group" aria-label="二级分组"></select>
           <select id="evidence" aria-label="核对方式">
             <option value="">所有核对方式</option>
-            <option value="manual">已确认人工操作</option>
+            <option value="workflow">单列业务任务</option>
+            <option value="request">人工操作或委托</option>
+            <option value="verify">结果核对</option>
             <option value="page">已看业务页面</option>
             <option value="entry">仅见入口</option>
             <option value="app">应用卡片</option>
@@ -233,7 +236,9 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
 </main>
 <script type="application/json" id="features">
 [
-  {"id":"L01","paths":["登录 › 网页后台"],"label":"登录 London 并确认进入概览","task":"完成网页登录，确认当前账号为 London 且概览已载入。经营数据查询另见 H01。","controls":[],"evidence":"已确认人工操作","defaultPriority":"优先"},
+  {"id":"L01","paths":["业务任务 › 登录"],"label":"网页登录与会话恢复","task":"按 London、CW 或 RR 选择账号或工号登录，核对身份。识别会话过期并用原身份重新登录，记录脱敏错误。","controls":[],"evidence":"人工登录及委托","defaultPriority":"优先","prioritySource":"request"},
+  {"id":"W01","paths":["业务任务 › 库存"],"label":"同店规格间转库存","task":"在同一门店等量扣减旧规格、增加新规格，核对两边数量与库存总量。","controls":[],"evidence":"委托任务","defaultPriority":"优先","prioritySource":"request"},
+  {"id":"W02","paths":["业务任务 › 会员"],"label":"会员赠送储值","task":"给指定会员增加赠送余额，保留业务备注，区分赠送额与实际收款，防止重复入账。","controls":[],"evidence":"委托任务","defaultPriority":"优先","prioritySource":"request"},
   {"id":"H01","paths":["概览 › 整体概况"],"label":"整体概况","task":"按今日、昨日、本周、本月等范围查看经营概况。","controls":["全部门店","今日","昨日","本周","本月","更多","网店实收(元)"],"evidence":"概览页"},
   {"id":"H02","paths":["概览 › 经营分析"],"label":"商品消费单数排名","task":"找出出现在更多销售单上的商品，对比销量和金额。","controls":["销量","金额"],"evidence":"概览页"},
   {"id":"H03","paths":["概览 › 门店提醒"],"label":"消息提醒","task":"集中检查门店到期、缺货、欠款、货流未结算和会员提醒。","controls":["门店过期通知","商品预警","货流未结算金额","本周新增数据","门店商品售罄","网店商品售罄","赊账会员","临近消费周期","设置通知"],"evidence":"概览页"},
@@ -264,25 +269,25 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
   {"id":"S22","paths":["销售 › 交班管理","数据 › 日常数据"],"label":"日结记录","task":"查看每日营业结算记录。","controls":["导出","查询"],"evidence":"已看页面"},
   {"id":"S23","paths":["销售 › 交班管理","数据 › 日常数据"],"label":"交班记录","task":"核对每次交接班的收款与交接明细。","controls":["导出","交接班明细","查询"],"evidence":"已看页面"},
   {"id":"P01","paths":["商品 › 常用入口","数据 › 库存报表"],"label":"商品概览","task":"了解销售、退货、进出货、盘点和报损情况。","controls":["批次信息","销售趋势分析","退货单据","门店进货","门店进货单","进货价分析","门店调货","门店调货单","门店出库单","门店退货单","寄存信息","盘点信息","报损信息","报损统计","商品资料"],"evidence":"已看页面"},
-  {"id":"P02","paths":["商品 › 商品中心"],"label":"商品资料","task":"按名称或条码查商品与售价，维护商品资料、规格和图片。","controls":["新增","导入","导出","网店商品","商品图片库","第二语言设置","高级","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"P02","paths":["商品 › 商品中心"],"label":"商品资料","task":"按名称或条码查商品与售价，维护商品资料、规格和图片。","controls":["新增","导入","导出","网店商品","商品图片库","第二语言设置","高级","查询","高级搜索"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询","新增"],"note":"委托范围 · 按名称、SKU 或条码跨店查价。到货时查重、建档、补充条码并设置初始售价。","prioritySource":"request"},
   {"id":"P03","paths":["商品 › 商品中心"],"label":"商品分类","task":"维护商品分类树和网店分类。","controls":["高级","新增分类","清空分类","网店分类设置"],"evidence":"已看页面"},
-  {"id":"P04","paths":["商品 › 商品中心"],"label":"商品设置","task":"统一设置商品属性，管理多规格及拓展条码。","controls":["多规格/拓展条码管理"],"evidence":"已看页面"},
+  {"id":"P04","paths":["商品 › 商品中心"],"label":"商品设置","task":"统一设置商品属性，管理多规格及拓展条码。","controls":["多规格/拓展条码管理"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["多规格/拓展条码管理"],"note":"委托范围 · 在已有商品组下新增规格，区分外包装和单品条码，只把新增规格同步到指定门店。","prioritySource":"request"},
   {"id":"P05","paths":["商品 › 商品中心"],"label":"排序管理","task":"调整商品及分类的展示次序。","controls":[],"evidence":"侧栏入口"},
   {"id":"P06","paths":["商品 › 商品中心"],"label":"组装拆分","task":"配置成套商品与组成商品的组装、拆分关系。","controls":["清空数据","导出","查询","保存","删除"],"evidence":"已看页面"},
   {"id":"P07","paths":["商品 › 商品中心"],"label":"原材料配置","task":"设置成品关联的原材料与消耗量。","controls":[],"evidence":"侧栏入口"},
-  {"id":"P08","paths":["商品 › 商品中心"],"label":"商品调价单","task":"制作调价单，核对目标门店、商品和执行状态。","controls":["新增调价单","设置参考毛利率","查询"],"evidence":"已看页面"},
+  {"id":"P08","paths":["商品 › 商品中心"],"label":"商品调价单","task":"制作调价单，核对目标门店、商品和执行状态。","controls":["新增调价单","设置参考毛利率","查询"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["新增调价单","查询"],"note":"委托范围 · 按门店修改零售价和指定等级会员价。全量比对 Normal 会员价与默认售价，预览差异后按授权批量修正并回查。","prioritySource":"request"},
   {"id":"P09","paths":["商品 › 商品中心"],"label":"折扣码管理","task":"管理折扣码及对应使用规则。","controls":[],"evidence":"侧栏入口"},
   {"id":"P10","paths":["商品 › 商品中心"],"label":"商品单位管理","task":"维护商品的销售单位和换算设置。","controls":["复制到门店","导入","导出","批量设置"],"evidence":"已看页面"},
   {"id":"P11","paths":["商品 › 商品中心"],"label":"商品最低售价调整","task":"设置商品允许卖出的最低价格。","controls":[],"evidence":"侧栏入口"},
   {"id":"P12","paths":["商品 › 商品中心"],"label":"单品连锁调价","task":"针对某一商品比较和设置不同门店的价格。","controls":["查询","批量设置","保存"],"evidence":"已看页面"},
   {"id":"P13","paths":["商品 › 商品中心"],"label":"批次价格设置","task":"为不同批次设置价格。","controls":[],"evidence":"侧栏入口"},
-  {"id":"P14","paths":["商品 › 商品中心"],"label":"商品状态调整单","task":"按清单变更商品状态，跟踪生效情况。","controls":["新增调整单","导出","查询"],"evidence":"已看页面"},
+  {"id":"P14","paths":["商品 › 商品中心"],"label":"商品状态调整单","task":"按清单变更商品状态，跟踪生效情况。","controls":["新增调整单","导出","查询"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["新增调整单","查询"],"note":"委托范围 · 停用指定门店的原商品。未到发售日的新品先停用，到指定时间恢复并回查状态。","prioritySource":"request"},
   {"id":"P15","paths":["商品 › 商品中心"],"label":"价签同步单","task":"追踪价签信息同步任务。","controls":[],"evidence":"侧栏入口"},
   {"id":"P16","paths":["商品 › 商品中心"],"label":"包装管理","task":"管理商品包装及相关设置。","controls":[],"evidence":"侧栏入口"},
-  {"id":"P17","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存查询","task":"按门店、品名或条码查现有库存。","controls":["导出","高级","查询","高级搜索","查询方案"],"evidence":"已看页面"},
+  {"id":"P17","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存查询","task":"按门店、品名或条码查现有库存。","controls":["导出","高级","查询","高级搜索","查询方案"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询"],"note":"结果核对 · 比较入库或规格转库存前后的门店库存。","prioritySource":"verify"},
   {"id":"P18","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存统计","task":"查看各类库存的数量及金额汇总。","controls":[],"evidence":"侧栏入口"},
   {"id":"P19","paths":["商品 › 库存","数据 › 库存报表"],"label":"库存预警","task":"找出库存异常或需补货的商品。","controls":["生成货单","查询"],"evidence":"已看页面"},
-  {"id":"P20","paths":["商品 › 库存","数据 › 库存报表"],"label":"变动明细","task":"追踪每次库存变化的原因、时间和关联单据。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"P20","paths":["商品 › 库存","数据 › 库存报表"],"label":"变动明细","task":"追踪每次库存变化的原因、时间和关联单据。","controls":["导出","查询"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询"],"note":"结果核对 · 核对旧规格扣减与新规格增加的两笔库存流水。","prioritySource":"verify"},
   {"id":"P21","paths":["商品 › 库存","数据 › 库存报表"],"label":"批次查询","task":"按商品批次查数量及批次信息。","controls":[],"evidence":"侧栏入口"},
   {"id":"P22","paths":["商品 › 库存"],"label":"大卖场盘点","task":"组织大型卖场的分区盘点。","controls":[],"evidence":"侧栏入口"},
   {"id":"P23","paths":["商品 › 库存"],"label":"盘点计划","task":"安排盘点范围、时间和货架任务。","controls":["创建盘点计划","批量创建","货架/堆头管理","查询","重置"],"evidence":"已看页面"},
@@ -299,9 +304,9 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
   {"id":"P34","paths":["商品 › 货流","数据 › 货流报表"],"label":"门店订货","task":"处理门店向上级或仓库提交的订货需求。","controls":["订货单类型设置","导出","查询"],"evidence":"已看页面"},
   {"id":"P35","paths":["商品 › 货流"],"label":"拣货汇总","task":"将多个订货需求汇总为拣货清单。","controls":[],"evidence":"侧栏入口"},
   {"id":"P36","paths":["商品 › 货流"],"label":"订货模板","task":"保存常用订货商品组合。","controls":[],"evidence":"侧栏入口"},
-  {"id":"P37","paths":["商品 › 货流","数据 › 货流报表"],"label":"采购单","task":"建立采购单，查订购明细和到货进度。实际入库另选货流管理。","controls":["新增","导出","查询","更多搜索","批量操作"],"evidence":"已看页面"},
-  {"id":"P38","paths":["商品 › 货流","数据 › 货流报表"],"label":"货流管理","task":"分开选择进货收货、跨店调货、配货、出库和挂单查询。","controls":["进货","调货","配货","出库","导出","挂单记录","高级","查询","高级搜索","查询方案"],"evidence":"已看页面"},
-  {"id":"P39","paths":["商品 › 货流","数据 › 货流报表"],"label":"出入库明细","task":"按商品追溯进出库数量及关联货单。","controls":["更多操作","高级","查询","更多搜索"],"evidence":"已看页面"},
+  {"id":"P37","paths":["商品 › 货流","数据 › 货流报表"],"label":"采购单","task":"建立采购单，查订购明细和到货进度。实际入库另选货流管理。","controls":["新增","导出","查询","更多搜索","批量操作"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["新增","查询"],"note":"委托范围 · 按供货商、门店和商品核对数量、单位和成本，排查重复采购并创建采购单。","prioritySource":"request"},
+  {"id":"P38","paths":["商品 › 货流","数据 › 货流报表"],"label":"货流管理","task":"分开选择进货收货、跨店调货、配货、出库和挂单查询。","controls":["进货","调货","配货","出库","导出","挂单记录","高级","查询","高级搜索","查询方案"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["进货","查询"],"note":"委托范围 · 按采购单及实际到货数量收货入库，核对关联货单，避免重复收货。","prioritySource":"request"},
+  {"id":"P39","paths":["商品 › 货流","数据 › 货流报表"],"label":"出入库明细","task":"按商品追溯进出库数量及关联货单。","controls":["更多操作","高级","查询","更多搜索"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询"],"note":"结果核对 · 按采购单追查实际入库商品、数量与关联货单。","prioritySource":"verify"},
   {"id":"P40","paths":["商品 › 货流","数据 › 货流报表"],"label":"商品调货统计","task":"汇总门店之间调拨的商品和数量。","controls":["导出","查询","更多搜索"],"evidence":"已看页面"},
   {"id":"P41","paths":["商品 › 货流","数据 › 货流报表"],"label":"供货商结算","task":"对照供货商货单、应付款与结算记录。","controls":["结算","结算记录","导出Excel","查询"],"evidence":"已看页面"},
   {"id":"P42","paths":["商品 › 货流","数据 › 货流报表"],"label":"进货价分析","task":"按商品和供货商比较采购成本变化。","controls":[],"evidence":"侧栏入口"},
@@ -310,7 +315,7 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
   {"id":"M01","paths":["会员 › 常用入口","数据 › 会员报表"],"label":"会员概览","task":"看会员规模、增长、消费和活跃情况。","controls":["招募新会员","提高回购率","提升消费体验","提升活跃率","设置"],"evidence":"已看页面"},
   {"id":"M02","paths":["会员 › 常用入口"],"label":"散客概览","task":"了解非会员消费情况及其占比。","controls":[],"evidence":"侧栏入口","note":"首页另见「免费体验」「立即联系开通」。"},
   {"id":"M03","paths":["会员 › 常用入口"],"label":"会员体系","task":"查阅会员体系的组成和使用说明。","controls":["前往查阅"],"evidence":"已看页面"},
-  {"id":"M04","paths":["会员 › 会员中心"],"label":"会员资料","task":"查找会员，维护会员档案及自定义字段。","controls":["新增","导入","查询","高级搜索"],"evidence":"已看页面"},
+  {"id":"M04","paths":["会员 › 会员中心"],"label":"会员资料","task":"查找会员，维护会员档案及自定义字段。","controls":["新增","导入","查询","高级搜索"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询"],"note":"委托范围 · 查找并唯一确认目标会员及所属门店，核对储值账户。","prioritySource":"request"},
   {"id":"M05","paths":["会员 › 会员中心"],"label":"会员设置","task":"设置会员管理规则和档案字段。","controls":["创建标签组","添加标题","编辑","删除"],"evidence":"已看页面"},
   {"id":"M06","paths":["会员 › 会员中心"],"label":"微会员卡","task":"管理微信端的会员卡展示和使用设置。","controls":[],"evidence":"侧栏入口"},
   {"id":"M07","paths":["会员 › 会员中心","数据 › 会员报表"],"label":"会员对账","task":"逐笔核对会员消费、充值等账户变动。","controls":["导出","查询"],"evidence":"已看页面"},
@@ -330,7 +335,7 @@ textarea{display:block;width:100%;margin:12px 0;resize:vertical;font-size:14px}
   {"id":"M21","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员消费汇总","task":"汇总会员消费次数与金额。","controls":["查询"],"evidence":"已看页面"},
   {"id":"M22","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员构成分析","task":"查看会员群体的构成及分布。","controls":[],"evidence":"侧栏入口"},
   {"id":"M23","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员储值统计","task":"按门店或时段汇总储值和余额变动。","controls":["导出","高级","查询"],"evidence":"已看页面"},
-  {"id":"M24","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员充值明细","task":"逐笔核对会员充值与赠送金额。","controls":["导出","查询"],"evidence":"已看页面"},
+  {"id":"M24","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"会员充值明细","task":"逐笔核对会员充值与赠送金额。","controls":["导出","查询"],"evidence":"已看页面","defaultPriority":"优先","defaultActions":["查询"],"note":"结果核对 · 核对赠送金额及入账记录，确认未误记为实收充值。","prioritySource":"verify"},
   {"id":"M25","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"储值卡分析","task":"对比储值卡充值和消费使用情况。","controls":[],"evidence":"侧栏入口"},
   {"id":"M26","paths":["会员 › 统计报表","数据 › 会员报表"],"label":"积分使用记录","task":"查询积分在何时、因何被扣除。","controls":["导出","查询"],"evidence":"已看页面"},
   {"id":"M27","paths":["会员 › 统计报表"],"label":"积分获得记录","task":"查询积分的来源及获得记录。","controls":["导出","查询"],"evidence":"已看页面"},
@@ -509,7 +514,7 @@ try { stored = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; }
 catch { $('memoryWarning').hidden = false; }
 const choices = {};
 for (const r of rows) {
-  const saved = stored[r.id] || {priority:r.defaultPriority};
+  const saved = stored[r.id] || {priority:r.defaultPriority,actions:r.defaultActions};
   choices[r.id] = {
     priority: priorities.includes(saved.priority) ? saved.priority : '',
     actions: r.controls.filter(a => Array.isArray(saved.actions) && saved.actions.includes(a)),
@@ -637,7 +642,7 @@ function matchesFilter(c) {
   return c.priority === filter;
 }
 function evidenceType(r) {
-  if (r.evidence === '已确认人工操作') return 'manual';
+  if (r.paths[0].startsWith('业务任务 › ')) return 'workflow';
   if (r.evidence === '已看页面') return 'page';
   if (r.evidence === '应用卡片') return 'app';
   if (r.evidence.endsWith('入口')) return 'entry';
@@ -652,7 +657,9 @@ function render(toTop=false) {
     const c = choices[r.id];
     if (!matchesFilter(c) || !r.paths.some(p => inArea(p,area))) return false;
     if (group && !r.paths.includes(group)) return false;
-    if (evidence === 'app') {
+    if (evidence === 'request' || evidence === 'verify') {
+      if (r.prioritySource !== evidence) return false;
+    } else if (evidence === 'app') {
       if (!r.paths.some(p => inArea(p,'应用'))) return false;
     } else if (evidence && evidenceType(r) !== evidence) return false;
     const all = [r.id,r.label,...r.paths,r.task,...r.controls,r.note,r.evidence,c.note].join(' ').toLowerCase();
@@ -700,7 +707,10 @@ $('export').onclick = () => {
 function selection() {
   return rows.filter(r => marked(choices[r.id])).map(r => {
     const c = choices[r.id];
-    return [r.id+' '+r.label,c.priority||'待定',c.actions.join('、'),c.note.trim()].filter(Boolean).join(' · ');
+    const sameActions = (r.defaultActions || []).length === c.actions.length &&
+      c.actions.every(a => r.defaultActions?.includes(a));
+    const scope = r.defaultPriority && c.priority === '优先' && sameActions ? (r.note || r.task) : '';
+    return [r.id+' '+r.label,c.priority||'待定',c.actions.join('、'),c.note.trim() || scope].filter(Boolean).join(' · ');
   }).join('\n');
 }
 $('copy').onclick = async () => {

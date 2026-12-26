@@ -7,6 +7,7 @@ from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import parse_qs, urlsplit
 
+from . import routes
 from .skill.pricing import require
 
 
@@ -106,26 +107,48 @@ class DemoReads:
         route = urlsplit(url).path
         require(url.startswith(self.demo.origin + "/"), "DEMO_ROUTE")
         if route == "/Setting/Info":
-            return Response(url, f"<script>var userId = '{self.user_id}';</script>")
-        form = parse_qs(request.data.decode())
-        products = [p for p in self.demo.products if str(p["userId"]) == self.user_id]
+            return Response(
+                url,
+                f"<script>var userId = '{self.user_id}';</script>"
+                '<input name="timeZoneId" value="Europe/London">',
+            )
+        form = {
+            key: values[0]
+            for key, values in parse_qs(request.data.decode(), keep_blank_values=True).items()
+        }
+        if route == routes.SELECTOR:
+            return Response(
+                url,
+                {
+                    "successed": True,
+                    "stores": [
+                        {"id": self.demo.ids[name], "account": name, "isParent": int(name == "London")}
+                        for name in ("London", "CW", "RR")
+                    ],
+                },
+            )
+        if route in routes.READS:
+            from .demo_reports import reply
+
+            return Response(url, reply(route, form, self.user_id, self.demo))
         if route == "/Product/FindProduct":
-            product = next((p for p in products if p["id"] == form["productId"][0]), None)
+            product = next((p for p in self.demo.products if p["id"] == form["productId"]), None)
             return Response(url, {"successed": True, "product": product})
-        require(form["userId"] == [self.user_id], "STORE_MISMATCH")
-        keyword = form["keyword"][0].casefold()
+        require(
+            self.user_id == self.demo.ids["London"] or form["userId"] == self.user_id, "STORE_MISMATCH"
+        )
+        products = [p for p in self.demo.products if str(p["userId"]) == form["userId"]]
+        keyword = form["keyword"].casefold()
         matches = []
         for product in products:
             terms = [product["name"], product["barcode"]]
             terms.extend(x["extBarcode"] for x in product["productExtBarcodes"])
-            if str(product["enable"]) == form["enable"][0] and any(
-                keyword in x.casefold() for x in terms
-            ):
+            if str(product["enable"]) == form["enable"] and any(keyword in x.casefold() for x in terms):
                 matches.append(product)
         if route == "/Product/LoadProductSummary":
             return Response(url, {"successed": True, "totalRecord": len(matches)})
         require(route == "/Product/LoadProductsByPage", "DEMO_ROUTE")
-        page, size = int(form["pageIndex"][0]), int(form["pageSize"][0])
+        page, size = int(form["pageIndex"]), int(form["pageSize"])
         rows = "".join(
             f'<tr data="{p["id"]}" data-uid="{p["uid"]}"></tr>'
             for p in matches[(page - 1) * size : page * size]

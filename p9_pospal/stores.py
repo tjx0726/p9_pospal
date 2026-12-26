@@ -109,7 +109,7 @@ def configured_id(get, alias):
     return get(f"POSPAL_{alias.upper()}_USER_ID", f"P9_POSPAL_{alias.upper()}_USER_ID")
 
 
-def bindings(aliases, demo, login_mode=None):
+def bindings(aliases, demo, login_mode=None, *, login_alias=None):
     require(len(aliases) == len(set(aliases)), "DUPLICATE_STORE")
     if demo is not None:
         require(login_mode is None, "LOGIN_MODE_WEB_ONLY")
@@ -126,7 +126,8 @@ def bindings(aliases, demo, login_mode=None):
     result = {}
     for alias in aliases:
         key = alias.upper()
-        origin = (get(f"POSPAL_{key}_URL") or get("POSPAL_URL") or "").rstrip("/")
+        actor_key = login_alias.upper() if login_alias else key
+        origin = (get(f"POSPAL_{actor_key}_URL") or get("POSPAL_URL") or "").rstrip("/")
         require(origin, "SETUP_REQUIRED")
         require(re.fullmatch(r"https://[a-z0-9]+(?:-[a-z0-9]+)*\.pospal\.cn", origin), "ORIGIN")
         require(alias in configured, "MISSING_STORE_MAPPING")
@@ -134,7 +135,7 @@ def bindings(aliases, demo, login_mode=None):
         require(
             re.fullmatch(r"[a-z][a-z0-9_-]*", block) and block not in ("master", "default"), "BLOCK"
         )
-        mode = login_mode or get(f"POSPAL_{key}_LOGIN_MODE") or get("POSPAL_LOGIN_MODE")
+        mode = login_mode or get(f"POSPAL_{actor_key}_LOGIN_MODE") or get("POSPAL_LOGIN_MODE")
         require(mode in (None, "owner", "staff"), "LOGIN_MODE")
         result[alias] = Store(alias, configured[alias], origin, block, mode, text)
     require(len({store.block for store in result.values()}) == len(result), "DUPLICATE_STORE_BLOCK")

@@ -1,16 +1,23 @@
 """Adapted from p9_skills@5ca3807 p9-pospal-web/scripts/query_products.py."""
 
+import gzip
+import http.client
 import http.cookiejar
+import io
 import json
 import math
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from copy import copy
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
+
+from ..routes import READS
 
 
 class QueryError(Exception):
@@ -301,10 +308,58 @@ class _HomeIdentity(HTMLParser):
                 self.accounts.append("".join(self._parts).strip())
 
 
+class ProfileHTTPS(urllib.request.HTTPSHandler):
+    """Reuse one TLS connection per login. Keep urllib cookie and proxy handling."""
+
+    def __init__(self, host):
+        super().__init__()
+        self.host = host
+        self.connection = None
+        self.last_request = 0
+
+    def https_open(self, req):
+        if req.host != self.host or req.has_proxy() or getattr(req, "_tunnel_host", None):
+            return super().https_open(req)
+        if time.monotonic() - self.last_request > 20:
+            self.close()
+        self.last_request = time.monotonic()
+        if self.connection is None:
+            self.connection = http.client.HTTPSConnection(req.host, timeout=req.timeout)
+        try:
+            self.connection.request(
+                req.get_method(), req.selector, body=req.data, headers=dict(req.header_items())
+            )
+            response = self.connection.getresponse()
+            response.url = req.full_url
+            response.msg = response.reason
+            return response
+        except Exception:
+            self.close()
+            raise  # No implicit retries, including sign-in.
+
+    def close(self):
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
+
+
+def read_bytes(response):
+    limit = 8 * 1024 * 1024
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        raise QueryError("RESPONSE_TOO_LARGE")
+    if getattr(response, "headers", {}).get("Content-Encoding", "").lower() == "gzip":
+        with gzip.GzipFile(fileobj=io.BytesIO(body)) as compressed:
+            body = compressed.read(limit + 1)
+        if len(body) > limit:
+            raise QueryError("RESPONSE_TOO_LARGE")
+    return body
+
+
 class Session:
     LANDING = frozenset({"/Home", "/Dashboard", "/Dashboard/Retail"})
     GET = LANDING | {"/account/signin", "/Setting/Info"}
-    POST = frozenset(
+    POST = READS | frozenset(
         {
             "/account/SignIn",
             "/Product/FindProduct",
@@ -327,20 +382,38 @@ class Session:
             raise QueryError("ORIGIN")
         self.origin = "https://" + parsed.netloc
         self.user_id = exact_id(expected_user_id)
+        self.login_id = self.user_id
         if isinstance(opener, urllib.request.OpenerDirector) and not any(
             isinstance(handler, NoRedirect) for handler in opener.handlers
         ):
             raise QueryError("REQUEST_CONTEXT_REQUIRED")
         self.jar = None if opener is not None else http.cookiejar.CookieJar()
+        self.transport = ProfileHTTPS(parsed.netloc) if opener is None else None
         self.opener = (
             opener
             if opener is not None
-            else urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(self.jar))
+            else urllib.request.build_opener(
+                NoRedirect(), self.transport, urllib.request.HTTPCookieProcessor(self.jar)
+            )
         )
 
     def close(self):
+        if self.transport is not None:
+            self.transport.close()
         if self.jar is not None:
             self.jar.clear()
+
+    def scoped_reader(self, target):
+        """Fork an in-memory read context after the parent has verified visibility."""
+        if self.jar is None:
+            # Synthetic transport has no cookie state.
+            child = Session(self.origin, target, self.opener)
+        else:
+            child = Session(self.origin, target)
+            for cookie in self.jar:
+                child.jar.set_cookie(copy(cookie))
+        child.login_id = self.login_id
+        return child
 
     def request(self, relative, form=None, landing_hops=0):
         url = urllib.parse.urljoin(self.origin, relative)
@@ -357,6 +430,7 @@ class Session:
             raise QueryError("READ_ONLY_ROUTE")
         headers = {
             "Accept": "application/json,text/html;q=0.9",
+            "Accept-Encoding": "gzip",
             "Referer": self.origin
             + ("/account/signin" if parsed.path.lower() == "/account/signin" else "/Product/Manage"),
         }
@@ -404,14 +478,13 @@ class Session:
                         or target.path not in self.LANDING
                     ):
                         raise QueryError("LOGIN_DESTINATION")
+                    read_bytes(response)
                     return self.request(destination, landing_hops=landing_hops - 1)
                 if status in (401, 403) or 300 <= status < 400:
                     raise QueryError("ACCESS_OR_SESSION")
                 if not 200 <= status < 300:
                     raise QueryError("HTTP_OUTCOME")
-                body = response.read(8 * 1024 * 1024 + 1)
-                if len(body) > 8 * 1024 * 1024:
-                    raise QueryError("RESPONSE_TOO_LARGE")
+                body = read_bytes(response)
                 text = body.decode("utf-8-sig").strip()
         except QueryError:
             raise
@@ -490,8 +563,12 @@ class Session:
         matches = re.findall(
             r"""\bvar\s+userId\s*=\s*['"]([0-9]+)['"]""", html if isinstance(html, str) else ""
         )
-        if matches != [self.user_id]:
+        if matches != [self.login_id]:
             raise QueryError("STORE_MISMATCH")
+        zones = re.findall(
+            r'<input\b[^>]*name="timeZoneId"\s+value="([a-zA-Z0-9.+/_() -]{1,80})"', html
+        )
+        return zones[0] if len(zones) == 1 else None
 
     def read_product(self, product_id):
         self.confirm_store()
@@ -584,6 +661,8 @@ def query_products(
     max_pages=20,
     credentials=None,
     opener=None,
+    session=None,
+    include_stock=False,
 ):
     if (
         not isinstance(product_ids, (list, tuple))
@@ -603,9 +682,18 @@ def query_products(
         or not 1 <= max_pages <= 100
     ):
         raise QueryError("PRODUCT_SEARCH_INPUT")
-    if credentials is None and opener is None:
+    if session is None and credentials is None and opener is None:
         raise QueryError("QUERY_SETUP_REQUIRED")
-    session = Session(origin, expected_user_id, opener)
+    owned = session is None
+    if owned:
+        session = Session(origin, expected_user_id, opener)
+    elif (
+        session.user_id != expected_user_id
+        or session.origin != origin
+        or credentials is not None
+        or opener is not None
+    ):
+        raise QueryError("STORE_MISMATCH")
     try:
         if credentials is not None:
             session.login(credentials)
@@ -657,6 +745,20 @@ def query_products(
                 key: product.get(key)
                 for key in ("id", "uid", "userId", "name", "barcode", "sellPrice", "enable")
             }
+            if include_stock:
+                stock = product.get("stock")
+                if stock is not None and not (
+                    type(stock) in (int, float)
+                    and math.isfinite(stock)
+                    or isinstance(stock, str)
+                    and re.fullmatch(r"-?\d+(?:\.\d+)?", stock)
+                ):
+                    raise QueryError("STOCK_CONTRACT")
+                for key in ("stock", "baseUnitName", "noStock", "ignoreStock", "isEnableVirtualStock"):
+                    value = product.get(key)
+                    if value is not None and not isinstance(value, (str, bool, int, float)):
+                        raise QueryError("STOCK_CONTRACT")
+                    row[key] = value
             for key in ("id", "uid", "userId"):
                 if row[key] is not None:
                     row[key] = exact_id(row[key])
@@ -683,4 +785,5 @@ def query_products(
             }
         return result
     finally:
-        session.close()
+        if owned:
+            session.close()

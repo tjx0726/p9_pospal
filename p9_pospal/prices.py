@@ -141,7 +141,7 @@ def impact(stores, demo, barcode, amount, categories):
     rows = []
     for alias, store in stores.items():
         with store.session(demo) as session:
-            result = query_products(store.origin, store.user_id, barcode=barcode, opener=session.opener)
+            result = query_products(store.origin, store.user_id, barcode=barcode, session=session)
             require(result["complete"], "INCOMPLETE_COVERAGE")
             require(result["products"], "NO_ENABLED_MATCH")
             require(len(result["products"]) == 1, "AMBIGUOUS_BARCODE")
