@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 
-from . import prices, profiles, reports, routes
+from . import operations, prices, profiles, reports, routes
 from .demo import Demo
 from .skill import web
 from .skill.pricing import require
@@ -181,6 +181,23 @@ def parser():
         p.add_argument("--job", required=True, help="Private price job JSON file or - for stdin")
         if action == "simulate":
             p.add_argument("--plan-id", required=True, help="Digest returned by prices plan --demo")
+    ops = commands.add_parser("ops", help="Plan, inspect or submit a private operation")
+    actions = ops.add_subparsers(dest="action", required=True)
+    for action in ("plan", "apply"):
+        p = actions.add_parser(action)
+        profile_option(p)
+        modes = p.add_mutually_exclusive_group(required=True)
+        modes.add_argument("--demo", action="store_true", help="Synthetic in-memory operation")
+        if action == "plan":
+            modes.add_argument("--web", action="store_true", help="Authorized read-only preview")
+        else:
+            modes.add_argument(
+                "--submit", action="store_true", help="Submit a separately authorized live job"
+            )
+            p.add_argument("--plan-id", required=True)
+        p.add_argument("--job", required=True)
+        p.add_argument("--store", type=branch, action="append", required=True)
+        p.add_argument("--login-mode", choices=["owner", "staff"])
     return root
 
 
@@ -194,9 +211,17 @@ def capabilities():
         "roleVerified": False,
         "commands": {
             **{name: ["web", "demo"] for name in QUERIES},
+            "ops plan": ["web", "demo"],
+            "ops apply": ["submit", "demo"],
             "prices impact": ["web", "demo"],
             "prices plan": ["web", "demo"],
             "prices simulate": ["demo"],
+        },
+        "operations": {
+            "submit": sorted(operations.WRITES),
+            "inspect": list(operations.INSPECT),
+            "liveVerified": False,
+            "stocktake": "stocktake.finish creates native history from a summarized scheme. stocktake.apply only adjusts products",
         },
         "limitations": {
             "logs": "metadata only",
@@ -270,6 +295,8 @@ def dispatch(args):
     if args.command == "capabilities":
         return capabilities(), 0
     profile = profiles.resolve(args)
+    if args.command == "ops":
+        return operations.run(args, profile)
     with profiles.Connections(profile, Demo() if args.demo else None) as connections:
         result, code = execute(args, connections)
     return {"profile": profile.name, **result}, code
@@ -281,11 +308,15 @@ def main(argv=None):
         args = parser().parse_args(argv)
         if args.command != "capabilities":
             envelope["mode"] = "demo" if args.demo else "web"
+        if getattr(args, "submit", False):
+            envelope.update(mode="submit", liveWrites=True)
         payload, code = dispatch(args)
         text = json.dumps({**envelope, **payload}, ensure_ascii=False, allow_nan=False)
     except Exception as error:  # noqa: BLE001 - final redaction boundary
         reason = error.code if isinstance(error, web.QueryError) else "UNEXPECTED_RESPONSE"
-        text = json.dumps({**envelope, "error": reason, "complete": False})
+        text = json.dumps(
+            {**envelope, **getattr(error, "progress", {}), "error": reason, "complete": False}
+        )
         code = 1
     print(text, file=sys.stderr if code == 1 else sys.stdout)
     return code

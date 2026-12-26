@@ -1,0 +1,94 @@
+# 银豹写入命令（本地开发版）
+
+**仅通过合成数据验证，未在真实门店提交。** 普通查询和 `prices` 命令保持原行为。会员充值暂缓。所有示例使用合成数据。
+
+## 预览、提交与核对
+
+`ops plan --demo` 和 `ops apply --demo` 只使用内存中的模拟后台。每次运行重建固定数据，后续步骤预置示例前置单据。请勿将示例任务用于真实门店。
+
+```bash
+job=$(mktemp)
+cat > "$job" <<'JSON'
+{"action":"stocktake.apply","key":"demo-count-01","store":"CW","reason":"synthetic count","method":"delta","lines":[{"id":"201","uid":"9007199254749009","barcode":"000101","expected":10,"book":8,"counted":7}]}
+JSON
+./p9-pospal ops plan --demo --profile CW --store CW --job "$job"
+# 将预览返回的 result.planId 传入下方变量
+./p9-pospal ops apply --demo --profile CW --store CW --job "$job" --plan-id "$PLAN_ID"
+```
+
+合成示例在盘点时账面有 8 件，实盘 7 件，差额为 -1。提交前库存是 10 件，按差额调整后为 9 件。选择 `replace` 则变为 7 件，期间的库存变化会被覆盖。
+
+真实预览用 `ops plan --web`，需要相应读取授权和仓库外、本人所有的 0600 JSON 文件。核对每个门店、SKU、数量、价格和单据。只有获得该次具体写入授权后，才可使用 `ops apply --submit`，传入相同 profile、门店、文件和 `--plan-id`。摘要绑定登录身份、门店映射、任务、预览及读取的商品快照。提交时重新预览。摘要不授予权限，合成摘要不能用于线上。
+
+每次操作使用独立 `key`，限 8 至 64 位 ASCII 字母、数字、下划线或连字符。每张单据、每个阶段独立调用。所有 ID、UID、条码及金额使用字符串。每家目标门店都要明确传入 `--store`，任务内使用 CW、RR、London。单店库存、条码和采购使用获准的该店 profile。统一调价和跨店调货使用 London 登录，逐店校验可见性。London 开单时无需将 London 加入目标。未接入独立 HQ 登录。
+
+## 操作格式
+
+下列各行分别是一个独立 JSON 文件的内容。可直接在演示模式替换上方任务。调价时间须改为未来的伦敦本地时间。
+
+### 银豹原生盘点单
+
+先在银豹完成盘点采集和汇总。使用已获授权的目标门店 profile，以盘点计划创建日期和计划单号定位唯一计划。用 `ops plan` 读取如下合成任务，核对返回的计划 UID、全部商品、实盘数量、盈亏和审核方式。
+
+```json
+{"action":"stocktake.inspect","store":"CW","createdDate":"2026-12-26","schemeNumber":"DEMO-01"}
+```
+
+以下合成任务用 `ops plan` 预览，再用同一任务和摘要执行 `ops apply`。
+
+```json
+{"action":"stocktake.finish","key":"demo-finish-01","store":"CW","createdDate":"2026-12-26","schemeNumber":"DEMO-01","schemeUid":"9007199254749101","workflow":"audit"}
+```
+
+`audit` 要求门店启用审核，生成原生盘点历史单后仍需审核。`direct` 仅适用于无需审核的门店，提交可能立即校正实际库存。两种模式不得自动切换。此动作从已汇总的计划生成单据，不代建计划或填报实盘数。仅支持库存可见、无未盘项的普通商品，最多 10000 行。批次商品、重复 SKU、原库存冲突或明细变化均停止，不强制覆盖。
+
+网页依据为盘点计划 V2 的计划列表、GetStocktakingSchemeDrawerData 和 GetStocktakingCompletionConfirm。仅调用一次 FinishStocktaking。回查须确认同一计划从已汇总变为盘点完成，核对全量明细并取得 `stockTakingId`、`orderNo` 和页面可用的审核状态。单据生成不代表审核通过。若结果不明，用原 `stocktake.inspect` 任务回查，禁止再次提交。演示进程互相独立，建单后的回查在同一次调用内完成。
+
+**同一次盘点只走一种流程。** 已使用原生盘点单时，不要再运行下方本地校正，否则可能重复调整库存。
+
+### 商品、库存及本地盘点校正
+
+```json
+{"action":"product.barcode","key":"demo-barcode","store":"CW","reason":"synthetic correction","lines":[{"id":"201","uid":"9007199254749009","barcode":"000101","newBarcode":"0000109"}]}
+{"action":"stock.set","key":"demo-set","store":"CW","reason":"synthetic correction","lines":[{"id":"201","uid":"9007199254749009","barcode":"000101","expected":10,"quantity":0}]}
+```
+
+单次改一个普通商品的主条码或实际库存。检查本店启用及禁用商品、附加条码冲突。库存按整数基础单位操作，允许纠正负库存，目标不得为负。仅支持可完整读取编辑字段的普通商品，拒绝复杂规格、批次、序列号、组合及多单位转换。库存修改受银豹编辑权限限制。
+
+本地 `stocktake.apply` 每次最多 100 条。显式选择 `delta` 或 `replace`。所有行先校验，再逐项重读和提交有变化的商品。保存后按门店、记录 ID、UID 和条码核对商品投影。**这是 CLI 本地盘点记录和商品库存校正，不会生成银豹原生盘点单、发起审核或批量回滚。** 商品保存使用完整表单，最后一次读取与提交之间仍有并发窗口。建议暂停相关 SKU 的其他操作。
+
+### 总部调价和会员价
+
+```json
+{"action":"price.create","key":"demo-schedule","stores":["CW","RR"],"executeAt":"2030-06-20 17:00","lines":[{"barcode":"000101","old":"20","price":"22","tiers":{"9007199254749011":"21"}}]}
+```
+
+传入 `--store CW --store RR`。London 创建原生定时调价单。只调会员价时保持 `price` 与 `old` 相同。仅接受已有可售等级 UID，保留未指定等级，不处理个人专属价。跨店 SKU 和提交价格行必须一致。核对服务器时钟，拒绝夏令时跳变或歧义时间。返回 `scheduled` 仅代表已查到待执行单。后续将 action 改为 `price.inspect`，将 key 改名为 `operationKey`，加上返回的 `ruleId`，使用原 profile 执行只读预览。执行后检查 `livePricesVerified`。独立演示进程不保留上一张调价单。
+
+### 采购
+
+```json
+{"action":"purchase.create","key":"demo-order","store":"CW","supplierUid":"701","reference":"ORDER-123","basis":"GBP-net","lines":[{"barcode":"000101","quantity":6,"gift":1,"cost":"10.00"}]}
+{"action":"purchase.confirm","key":"demo-approve","store":"CW","supplierUid":"701","purchaseId":"301","number":"CG01"}
+{"action":"purchase.receive","key":"demo-receive","store":"CW","supplierUid":"701","purchaseId":"301","number":"CG01","reference":"DELIVERY-1","lines":[{"barcode":"000101","quantity":2,"gift":1,"cost":"10.00","receivedPaid":0,"receivedGift":0}]}
+```
+
+按本店采购单号和 ID 匹配。建单明确英镑净价，已自动审核时无须重复审核。接收支持部分或全部入库，分别核对已收正品及赠品、未收数量、成本、关联货流与库存变化。仅支持直接确认入库的流程。只读核对用第二行去掉 key 并改为 `purchase.inspect`。
+
+### 跨店调货
+
+```json
+{"action":"transfer.create","key":"demo-transfer","source":"CW","destination":"RR","reference":"MOVE-123","valuation":"last","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
+{"action":"transfer.dispatch","key":"demo-dispatch","source":"CW","destination":"RR","outId":"101","outUid":"902","number":"FLOW-101","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
+{"action":"transfer.receive","key":"demo-arrive","source":"CW","destination":"RR","outId":"101","outUid":"902","inId":"102","number":"FLOW-101","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
+```
+
+只支持分步确认出入库的流程。建单不扣库存，发货核对来源店扣减和关联入库单，收货核对目的店增加及两侧流水。只读核对使用 `transfer.inspect`，保留 source、destination、outId 和 lines。
+
+## 故障处理
+
+真实提交前在 `~/.local/state/p9-pospal/operations/<key>.jsonl` 独占创建本机日志，记录阶段、摘要及回查证据。重复 key 拒绝提交。不同机器和目录之间没有共享锁。原始任务及审核依据另行私密保管。
+
+收到超时、拒绝、`recovery=read_only` 或中断后，保留原日志。先按原身份读取单据、商品和库存流水，核对 `verifiedSteps` 和尚未确认的步骤。禁止换 key、换账号或从浏览器补交。回包丢失时只尝试独立回查，`responseUncertain` 表示原应答未确认。权限拒绝或会话失效直接停止。
+
+实现参考 FastPospalMCP 的商品读取和保存流程，以及 P9 Skills 的 538ad7e 版本。2026-12-26 只读核对银豹商品编辑、调价单、盘点历史页面和网页脚本。商品使用 SaveProduct 的 productJson。调价使用 SaveProductPriceSchedule 的 rule、assignUserIds 和 productDiscounts。未使用第三方客户端的自动重发机制。
