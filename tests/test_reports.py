@@ -279,6 +279,46 @@ class ReadTests(unittest.TestCase):
         with change_reply(missing):
             self.assertEqual(run("sales", "summary", *BASE)[0], 1)
 
+    def test_inventory_reads_category_from_each_store_report(self):
+        def categories(path, form, data):
+            if path == routes.PAGES["inventory"][1] and form["mulUserIds"] == f'[{Demo.ids["CW"]}]':
+                data["contentView"] = data["contentView"].replace(
+                    "<td>Demo</td>", "<td>卡牌 &amp; 桌游</td>"
+                )
+            return data
+
+        with change_reply(categories):
+            rc, result = run("inventory", *BASE)
+        self.assertEqual(rc, 0)
+        rr, cw = (result["stores"][store]["rows"][0] for store in ("RR", "CW"))
+        self.assertEqual((rr["categoryName"], rr["stock"]), ("Demo", "2"))
+        self.assertEqual((cw["categoryName"], cw["stock"]), ("卡牌 & 桌游", "4"))
+
+    def test_inventory_category_is_optional_but_must_be_unambiguous(self):
+        def query(old, new):
+            def adjust(path, form, data):
+                if path == routes.PAGES["inventory"][1]:
+                    data["contentView"] = data["contentView"].replace(old, new)
+                return data
+
+            with change_reply(adjust):
+                return run("inventory", "--demo", "--store", "RR")
+
+        for old, new in (
+            ('data="categoryName"', 'data="unknown"'),
+            ("<td>Demo</td>", "<td>  </td>"),
+        ):
+            with self.subTest(old=old):
+                rc, result = query(old, new)
+                self.assertEqual(rc, 0)
+                row = result["stores"]["RR"]["rows"][0]
+                self.assertIsNone(row["categoryName"])
+                self.assertEqual(row["stock"], "2")
+
+        rc, result = query('data="supplierName"', 'data="categoryName"')
+        self.assertEqual(rc, 1)
+        self.assertEqual(result["stores"]["RR"]["error"], "REPORT_FIELD")
+
     def test_stock_exact_match_history_and_ids(self):
         rc, result = run("stock", *BASE, "--barcode", "000-ALIAS")
         self.assertEqual(rc, 0)

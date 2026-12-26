@@ -10,6 +10,7 @@
 ./p9-pospal check --web --store CW --store RR
 ./p9-pospal sales summary --web --store CW --store RR --period yesterday
 ./p9-pospal sales tickets --web --store CW --store RR --date 2026-12-23
+./p9-pospal inventory --web --store CW --store RR
 ./p9-pospal stock --web --store CW --store RR --barcode "$BARCODE"
 ./p9-pospal stock-history --web --store RR --barcode "$BARCODE" --from 2026-12-01 --to 2026-12-23
 ```
@@ -54,7 +55,7 @@
 | H05、P03 | `categories` | 分类 UID、上级 UID、名称 |
 | P08 | `prices list` | 按日期和可选的商品关键词查调价单，逐单验证使用门店，另列开单方。只读取列表和适用范围 |
 | P14 | `status` | 仅登录店。查商品状态调整单，含待审、已审、拒绝、作废，按制单时间，可用 `--keyword` 搜单号 |
-| P17 | `stock`、`inventory` | 前者使用与 `products` 相同的三类选择器，返回真实库存字段和库存标志。后者分页读取全部启用商品库存 |
+| P17 | `stock`、`inventory` | `stock` 使用与 `products` 相同的三类选择器，返回库存和库存标志。`inventory` 分页读取启用商品库存，每行的 `categoryName` 为该店库存报表显示的商品分类名称。分类列缺失或内容为空时返回 `null`，保留库存行 |
 | P20 | `stock-history` | 先核验唯一 SKU，再按主条码查全部变动类型。支持 `--disabled`。变动方向看类型，数量保留原生值 |
 | P37 | `purchases` | 采购单号、供应商、采购量、收货量、金额与状态，支持 `--keyword` |
 | P38 | `flows` | 货流单号、双方门店、类型和采购关联，支持 `--sn`。调货同时涉及两店时，两店结果都可能含该单 |

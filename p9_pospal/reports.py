@@ -260,6 +260,7 @@ def read_row(kind, client, row, args):
             "uid": web.exact_id(attr.get("data-productuid")),
             "barcode": get("barcode"),
             "name": get("name"),
+            "categoryName": get("categoryName", optional=True) or None,
             "stock": get("stock"),
             "unit": get("baseUnitName"),
             "inTransit": get("OnWayStocks"),

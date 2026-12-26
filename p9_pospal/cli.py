@@ -28,7 +28,7 @@ QUERIES = {
     "products": "Product details and sellPrice",
     "categories": "Product categories",
     "stock": "Exact SKU or keyword stock, including stock flags",
-    "inventory": "Paged enabled stock report",
+    "inventory": "Paged stock report for enabled products, including category names",
     "stock-history": "Native stock changes for one exact SKU",
     "purchases": "Purchase orders",
     "flows": "Stock flow documents",

@@ -176,6 +176,8 @@ def report(kind, form, name, uid, product, qty):
             {
                 "barcode": barcode,
                 "name": product["name"],
+                "categoryName": "Demo",
+                "supplierName": "PRIVATE-MARKER",
                 "stock": product["stock"],
                 "baseUnitName": "box",
                 "OnWayStocks": 0,
