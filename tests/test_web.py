@@ -5,6 +5,7 @@ import unittest
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from unittest.mock import call, patch
 
 from p9_pospal.skill import web as q
 
@@ -222,6 +223,46 @@ class ProductQueryTests(unittest.TestCase):
             q.Session(ORIGIN, "100", urllib.request.build_opener())
         q.Session(ORIGIN, "100", urllib.request.build_opener(q.NoRedirect())).close()
 
+    def test_reused_socket_switches_timeout_for_identity_only(self):
+        handler = q.ProfileHTTPS("pospal.example.test")
+        with patch.object(q.http.client, "HTTPSConnection") as connection:
+            for timeout in (25, 60, 25):
+                req = urllib.request.Request(ORIGIN + "/Setting/Info")
+                req.timeout = timeout
+                handler.https_open(req)
+            connection.assert_called_once_with("pospal.example.test", timeout=25)
+            self.assertEqual(
+                connection.return_value.sock.settimeout.call_args_list, [call(60), call(25)]
+            )
+
+    def test_transport_categories_and_wrapped_causes(self):
+        for error, code in (
+            (urllib.error.URLError(TimeoutError()), "TRANSPORT_TIMEOUT"),
+            (q.socket.gaierror(), "TRANSPORT_DNS"),
+            (q.ssl.SSLError(), "TRANSPORT_TLS"),
+            (ConnectionResetError(), "TRANSPORT_CONNECTION"),
+            (q.gzip.BadGzipFile(), "RESPONSE_COMPRESSION"),
+            (UnicodeDecodeError("utf8", b"x", 0, 1, "bad"), "RESPONSE_ENCODING"),
+            (q.http.client.IncompleteRead(b""), "RESPONSE_INCOMPLETE"),
+            (ValueError(), "TRANSPORT_OR_RESPONSE"),
+        ):
+            self.assertEqual(q.transport_code(error), code)
+
+    def test_duplicate_across_status_filters_uses_verified_detail_once(self):
+        product = dict(FIXTURES["products"][0], enable=0)
+        service = Service({"products": [product]})
+        result = q.query_products(
+            ORIGIN,
+            "100",
+            credentials=FAKE_ACCESS,
+            opener=service,
+            barcode=product["barcode"],
+            enable="all",
+        )
+        self.assertEqual([row["enable"] for row in result["products"]], [0])
+        self.assertEqual(result["search"]["totalRecord"], 1)
+        self.assertEqual(sum(p == "/Product/FindProduct" for p, _, _ in service.calls), 1)
+
     def test_transport_failure_is_once_sanitized_and_oversize_is_rejected(self):
         class Broken:
             calls = 0
@@ -233,7 +274,7 @@ class ProductQueryTests(unittest.TestCase):
         broken = Broken()
         with self.assertRaises(q.QueryError) as caught:
             q.Session(ORIGIN, "100", broken).request("/Setting/Info")
-        self.assertEqual(caught.exception.code, "TRANSPORT_OR_RESPONSE")
+        self.assertEqual(caught.exception.code, "TRANSPORT_IO")
         self.assertNotIn("FAKE-PRIVATE-DETAIL", str(caught.exception))
         self.assertEqual(broken.calls, 1)
 

@@ -141,12 +141,14 @@ class Connections:
 
     def connect(self, login):
         if login.alias in self.failures:
-            raise web.QueryError(self.failures[login.alias])
+            raise web.QueryError(*self.failures[login.alias])
         if login.alias not in self.sessions:
             try:
                 self.sessions[login.alias] = self.stack.enter_context(login.session(self.demo))
             except web.QueryError as exc:
-                self.failures[login.alias] = exc.code
+                if exc.stage and self.profile.login != "direct" and len(self.stores) > 1:
+                    exc.stage = "shared_" + exc.stage
+                self.failures[login.alias] = (exc.code, exc.stage)
                 raise
         return self.sessions[login.alias]
 

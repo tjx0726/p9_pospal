@@ -220,7 +220,7 @@ def read_store(args, client):
         product_ids=args.product_id or (),
         keyword=args.keyword,
         barcode=args.barcode,
-        enable="0" if args.disabled else "1",
+        enable="0" if args.disabled else ("all" if args.barcode is not None else "1"),
         max_pages=args.max_pages,
         include_stock=args.kind == "stock",
     )
@@ -259,6 +259,8 @@ def execute(args, connections):
             results[name] = result
         except web.QueryError as error:
             results[name] = {"error": error.code, "complete": False}
+            if error.stage:
+                results[name]["stage"] = error.stage
     complete = all(result["complete"] for result in results.values())
     failed = all("error" in result for result in results.values())
     return {"stores": results, "complete": complete}, (1 if failed else 0 if complete else 2)

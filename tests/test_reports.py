@@ -281,7 +281,7 @@ class ReadTests(unittest.TestCase):
 
     def test_inventory_reads_category_from_each_store_report(self):
         def categories(path, form, data):
-            if path == routes.PAGES["inventory"][1] and form["mulUserIds"] == f'[{Demo.ids["CW"]}]':
+            if path == routes.PAGES["inventory"][1] and form["mulUserIds"] == f"[{Demo.ids['CW']}]":
                 data["contentView"] = data["contentView"].replace(
                     "<td>Demo</td>", "<td>卡牌 &amp; 桌游</td>"
                 )
@@ -318,6 +318,65 @@ class ReadTests(unittest.TestCase):
         rc, result = query('data="supplierName"', 'data="categoryName"')
         self.assertEqual(rc, 1)
         self.assertEqual(result["stores"]["RR"]["error"], "REPORT_FIELD")
+
+    def test_exact_barcode_includes_disabled_and_preserves_scope(self):
+        data = Demo()
+        data.products[1].update(enable=0, stock=0)
+        with patch("p9_pospal.cli.Demo", return_value=data):
+            for kind in ("stock", "products", "stock-history"):
+                rc, result = run(kind, *BASE, "--barcode", "000-ALIAS")
+                self.assertEqual(rc, 0, result)
+                rr = result["stores"]["RR"]
+                if kind == "stock-history":
+                    self.assertEqual(rr["product"]["barcode"], "000-BOX")
+                else:
+                    self.assertEqual(rr["products"][0]["enable"], 0)
+                    self.assertEqual(result["stores"]["CW"]["products"][0]["enable"], 1)
+            _, result = run("stock", *BASE, "--barcode", "000-BOX", "--disabled")
+            self.assertFalse(result["stores"]["CW"]["products"])
+            self.assertEqual(result["stores"]["RR"]["products"][0]["stock"], 0)
+            _, result = run("stock", *BASE, "--keyword", "Box")
+            self.assertFalse(result["stores"]["RR"]["products"])
+
+    def test_branch_timeout_preserves_other_stock_in_either_order(self):
+        original = web.Session.search
+
+        def search(session, *args):
+            if session.user_id == Demo.ids["RR"]:
+                raise web.QueryError("TRANSPORT_TIMEOUT", "product_summary")
+            return original(session, *args)
+
+        with patch.object(web.Session, "search", search):
+            for first, second in (("CW", "RR"), ("RR", "CW")):
+                rc, result = run(
+                    "stock", "--demo", "--store", first, "--store", second, "--barcode", "000-BOX"
+                )
+                self.assertEqual(rc, 2)
+                self.assertFalse(result["complete"])
+                self.assertEqual(result["stores"]["CW"]["products"][0]["stock"], 4)
+                self.assertEqual(
+                    result["stores"]["RR"],
+                    {
+                        "complete": False,
+                        "error": "TRANSPORT_TIMEOUT",
+                        "stage": "product_summary",
+                    },
+                )
+
+    def test_shared_identity_timeout_redacted_and_never_retried(self):
+        with patch.object(DemoReads, "open", side_effect=TimeoutError("PRIVATE-MARKER")) as opened:
+            rc, result = run("stock", *BASE, "--barcode", "000-BOX")
+        self.assertEqual(rc, 1)
+        opened.assert_called_once()
+        for store in result["stores"].values():
+            self.assertEqual(
+                store,
+                {
+                    "complete": False,
+                    "error": "TRANSPORT_TIMEOUT",
+                    "stage": "shared_identity",
+                },
+            )
 
     def test_stock_exact_match_history_and_ids(self):
         rc, result = run("stock", *BASE, "--barcode", "000-ALIAS")

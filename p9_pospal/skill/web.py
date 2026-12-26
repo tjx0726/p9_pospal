@@ -8,22 +8,51 @@ import json
 import math
 import os
 import re
+import socket
+import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from copy import copy
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
-from ..routes import READS
+from ..routes import READS, SELECTOR
 
 
 class QueryError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, stage=None):
+        self.stage = stage
         self.code = code
         super().__init__(code)
+
+
+def transport_code(error):
+    # Only fixed codes leave this boundary. Reasons may contain credentials.
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    if isinstance(error, TimeoutError):
+        return "TRANSPORT_TIMEOUT"
+    if isinstance(error, socket.gaierror):
+        return "TRANSPORT_DNS"
+    if isinstance(error, ssl.SSLError):
+        return "TRANSPORT_TLS"
+    if isinstance(error, (gzip.BadGzipFile, EOFError, zlib.error)):
+        return "RESPONSE_COMPRESSION"
+    if isinstance(error, UnicodeDecodeError):
+        return "RESPONSE_ENCODING"
+    if isinstance(error, http.client.IncompleteRead):
+        return "RESPONSE_INCOMPLETE"
+    if isinstance(error, ConnectionError):
+        return "TRANSPORT_CONNECTION"
+    if isinstance(error, http.client.HTTPException):
+        return "RESPONSE_PROTOCOL"
+    if isinstance(error, OSError):
+        return "TRANSPORT_IO"
+    return "TRANSPORT_OR_RESPONSE"
 
 
 def exact_id(value):
@@ -325,6 +354,11 @@ class ProfileHTTPS(urllib.request.HTTPSHandler):
         self.last_request = time.monotonic()
         if self.connection is None:
             self.connection = http.client.HTTPSConnection(req.host, timeout=req.timeout)
+        else:
+            # A reused connection retains the previous request's socket timeout.
+            self.connection.timeout = req.timeout
+            if self.connection.sock is not None:
+                self.connection.sock.settimeout(req.timeout)
         try:
             self.connection.request(
                 req.get_method(), req.selector, body=req.data, headers=dict(req.header_items())
@@ -451,10 +485,21 @@ class Session:
                     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
                 }
             )
+        stage = {
+            "/account/signin": "login_page",
+            "/account/SignIn": "sign_in",
+            "/Setting/Info": "identity",
+            SELECTOR: "store_selector",
+            "/Product/LoadProductSummary": "product_summary",
+            "/Product/LoadProductsByPage": "product_page",
+            "/Product/FindProduct": "product_detail",
+        }.get(parsed.path, "login_landing" if parsed.path in self.LANDING else "report")
+        timeout = 60 if stage == "identity" else 25
         try:
             try:
                 response = self.opener.open(
-                    urllib.request.Request(url, data=data, headers=headers, method=method), timeout=25
+                    urllib.request.Request(url, data=data, headers=headers, method=method),
+                    timeout=timeout,
                 )
             except urllib.error.HTTPError as error:
                 response = error
@@ -488,16 +533,16 @@ class Session:
                 text = body.decode("utf-8-sig").strip()
         except QueryError:
             raise
-        except Exception:  # noqa: BLE001 - transport exceptions may contain credentials
-            raise QueryError("TRANSPORT_OR_RESPONSE") from None
+        except Exception as error:  # noqa: BLE001 - redact transport details
+            raise QueryError(transport_code(error), stage) from None
         if text.startswith("<"):
             return text
         try:
             value = json.loads(text)
         except (ValueError, TypeError):
-            raise QueryError("RESPONSE_CONTRACT") from None
+            raise QueryError("RESPONSE_CONTRACT", stage) from None
         if not isinstance(value, (dict, list)):
-            raise QueryError("RESPONSE_CONTRACT")
+            raise QueryError("RESPONSE_CONTRACT", stage)
         if isinstance(value, dict) and (
             value.get("successed") is False or value.get("success") is False
         ):
@@ -650,6 +695,26 @@ class Session:
         }
 
 
+def search_barcode(session, barcode, page_size, max_pages):
+    # A disabled SKU can also appear in the enabled index. Read its detail once.
+    records = {}
+    pages = 0
+    complete = True
+    for status in ("1", "0"):
+        part = session.search(barcode, status, page_size, max_pages)
+        pages += part["pages"]
+        complete = complete and part["complete"]
+        for row in part["records"]:
+            if records.setdefault(row["id"], row)["uid"] != row["uid"]:
+                raise QueryError("PRODUCT_UID_MISMATCH")
+    return {
+        "records": list(records.values()),
+        "totalRecord": len(records) if complete else None,
+        "pages": pages,
+        "complete": complete,
+    }
+
+
 def query_products(
     origin,
     expected_user_id,
@@ -676,6 +741,7 @@ def query_products(
     ids = list(dict.fromkeys(exact_id(value) for value in product_ids))
     if (
         enable not in ("0", "1")
+        and not (enable == "all" and barcode is not None)
         or type(page_size) is not int
         or page_size not in (10, 20, 50, 100)
         or type(max_pages) is not int
@@ -698,19 +764,20 @@ def query_products(
         if credentials is not None:
             session.login(credentials)
         session.confirm_store()
-        search = (
-            {"records": [{"id": value} for value in ids], "complete": True}
-            if ids
-            else session.search(
+        if ids:
+            search = {"records": [{"id": value} for value in ids], "complete": True}
+        elif enable == "all":
+            search = search_barcode(session, barcode, page_size, max_pages)
+        else:
+            search = session.search(
                 keyword if keyword is not None else barcode, enable, page_size, max_pages
             )
-        )
         products = []
         for record in search["records"]:
             product = session.read_product(record["id"])
             if record.get("uid") and exact_id(product.get("uid")) != record["uid"]:
                 raise QueryError("PRODUCT_UID_MISMATCH")
-            if not ids and str(product.get("enable")) != enable:
+            if not ids and enable != "all" and str(product.get("enable")) != enable:
                 raise QueryError("PRODUCT_SEARCH_CHANGED")
             if any(
                 product.get(field) is not None and not isinstance(product[field], str)

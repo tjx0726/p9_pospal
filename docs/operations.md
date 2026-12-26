@@ -26,8 +26,8 @@
 ./p9-pospal prices impact --demo --store RR --store CW --barcode 000-BOX --to 17.00 --tier 800000000000000002
 ```
 
-- `products` 的关键词和条码检索默认只查启用记录。`--disabled` 单独查停用记录。按 ID 直接读详情，不做启停筛选。返回的 `sellPrice` 为门店商品售价，缺失值保留为 `null`，零价保留为零。
-- 检索每页 50 条，默认上限 20 页。`--max-pages` 可设为 1 至 100。条码查询会对候选逐条读详情并核对别名。命中数可能少于检索总数。稳定的分页总数仍无法排除同数量替换。
+- `products` 和 `stock` 的关键词默认只查启用记录。两者及 `stock-history` 的精确条码默认查启用和停用记录，按门店内商品 ID 去重，核对 UID，以详情的 `enable` 为准。`--disabled` 单独查停用记录。按 ID 直接读详情，不做启停筛选。返回的 `sellPrice` 为门店商品售价，缺失值保留为 `null`，零价保留为零。
+- 检索每页 50 条，默认上限 20 页。`--max-pages` 可设为 1 至 100。精确条码的页数上限分别应用于两种状态，合并后的 `search.enable` 为 `all`，任一状态截断时 `totalRecord` 为 `null`。条码查询会对候选逐条读详情并核对别名。命中数可能少于检索总数。稳定的分页总数仍无法排除同数量替换。
 - `prices impact` 要求每店在启用范围内只有一个精确命中，各店 SKU UID 一致。个人专属价不参与计算。它只估算指定字段，不生成可提交表单，不预测收银端折扣、标签和同步效果。
 - 除帮助外，每次调用返回一个 JSON 文档，包含 `schemaVersion` 和 `liveWrites:false`。退出码 `0` 表示请求完成，`1` 表示参数、配置、权限或数据校验失败，`2` 表示只返回部分检索结果。失败写入 stderr，其余结果写入 stdout。调用方应检查退出码、`mode` 及分店结果。部分检索不可报告为「全店没有」。
 - 处理 `STORE_MISMATCH` 时核对目标门店映射。遇到 `ACCESS_OR_SESSION`、`LOGIN_DESTINATION` 或验证挑战，停止并通过原账号正常续接。遇到 `AMBIGUOUS_BARCODE` 时先列出候选。遇到 `PLAN_CHANGED` 或 `CONCURRENT_*` 时重新读取并比对，不得沿用旧授权。

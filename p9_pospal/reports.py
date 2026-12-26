@@ -128,7 +128,7 @@ def history(client, args):
         client.user_id,
         session=client,
         barcode=args.barcode,
-        enable="0" if args.disabled else "1",
+        enable="0" if args.disabled else ("all" if args.barcode is not None else "1"),
         include_stock=True,
     )
     require(found["complete"] and len(found["products"]) == 1, "UNIQUE_SKU_REQUIRED")
