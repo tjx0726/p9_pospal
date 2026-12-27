@@ -263,6 +263,41 @@ class ProductQueryTests(unittest.TestCase):
         self.assertEqual(result["search"]["totalRecord"], 1)
         self.assertEqual(sum(p == "/Product/FindProduct" for p, _, _ in service.calls), 1)
 
+    def test_overlapping_keyword_indexes_filter_only_verified_status(self):
+        products = [dict(p, enable=n) for n, p in enumerate(FIXTURES["products"][:2])]
+        for status in ("0", "1"):
+            service = Service({"products": products})
+            result = q.query_products(
+                ORIGIN,
+                "100",
+                credentials=FAKE_ACCESS,
+                opener=service,
+                keyword="Box",
+                enable=status,
+                include_stock=True,
+            )
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["search"]["excludedByStatus"], 1)
+            self.assertEqual(result["search"]["totalRecord"], 2)
+            self.assertEqual([p["id"] for p in result["products"]], [products[int(status)]["id"]])
+            self.assertEqual(sum(p == "/Product/FindProduct" for p, _, _ in service.calls), 2)
+
+    def test_unconfirmed_mismatch_and_price_lookup_stay_strict(self):
+        product = dict(FIXTURES["products"][0], enable=0)
+        for selector in ({"keyword": "Box"}, {"barcode": product["barcode"]}):
+            session = q.Session(ORIGIN, "100", Service({"products": [product]}))
+            session.opener.signed_in = True
+            original = session.search
+
+            def search(keyword, status, *args, original=original):
+                return original(keyword, status, *args) if status == "1" else {"records": []}
+
+            with (
+                patch.object(session, "search", search),
+                self.assertRaisesRegex(q.QueryError, "PRODUCT_ENABLE_MISMATCH"),
+            ):
+                q.query_products(ORIGIN, "100", session=session, **selector)
+
     def test_transport_failure_is_once_sanitized_and_oversize_is_rejected(self):
         class Broken:
             calls = 0

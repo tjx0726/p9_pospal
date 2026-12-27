@@ -3,6 +3,7 @@
 from collections import Counter
 from datetime import timedelta
 
+from ..stock_evidence import disabled_stock
 from .catalog import read_product, writable_product
 from .core import decimal, encode, identity, now, positive, require, shape, string
 from .stock import base_unit, items
@@ -20,6 +21,8 @@ def snapshot(ctx, store, line):
     dto = read_product(ctx.read, dict(ref, userId=store))
     p = dto["product"]
     require(p["barcode"] == line["barcode"] and p["enable"] in (0, 1), "PRODUCT_IDENTITY")
+    if p["enable"] == 0:
+        p = dict(p, stock=disabled_stock(ctx.read.post, p))
     require(
         not dto.get("mulColorSizeProducts")
         and not any(

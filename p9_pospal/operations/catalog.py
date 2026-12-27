@@ -207,7 +207,7 @@ def exact_matches(api, store, barcode, groups):
     return found
 
 
-def product(api, store, ref):
+def product_detail(api, store, ref):
     """Known ID+UID avoids the enabled/disabled paging round-trip."""
     shape(ref, "barcode", "id uid")
     code = string(ref["barcode"])
@@ -217,7 +217,12 @@ def product(api, store, ref):
         dto = read_product(api, seed)
     else:
         dto = single(find_exact(api, store, code), "PRODUCT_MATCH")
-    return checked_product(dto, store, code)
+    require(dto["product"]["barcode"] == code, "PRODUCT_IDENTITY")
+    return dto
+
+
+def product(api, store, ref):
+    return checked_product(product_detail(api, store, ref), store, ref["barcode"])
 
 
 def checked_product(dto, store, code):

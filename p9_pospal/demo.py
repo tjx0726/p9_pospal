@@ -2,6 +2,7 @@
 
 import json
 from copy import deepcopy
+from html import escape
 from io import BytesIO
 from pathlib import Path
 from types import MappingProxyType
@@ -133,6 +134,8 @@ class DemoReads:
             return Response(url, reply(route, form, self.user_id, self.demo))
         if route == "/Product/FindProduct":
             product = next((p for p in self.demo.products if p["id"] == form["productId"]), None)
+            if product and not product["enable"]:
+                product = dict(product, stock=0)
             return Response(url, {"successed": True, "product": product})
         require(
             self.user_id == self.demo.ids["London"] or form["userId"] == self.user_id, "STORE_MISMATCH"
@@ -150,7 +153,8 @@ class DemoReads:
         require(route == "/Product/LoadProductsByPage", "DEMO_ROUTE")
         page, size = int(form["pageIndex"]), int(form["pageSize"])
         rows = "".join(
-            f'<tr data="{p["id"]}" data-uid="{p["uid"]}"></tr>'
+            f'<tr data="{p["id"]}" data-uid="{p["uid"]}"><td data="barcode">{escape(p["barcode"])}</td>'
+            f'<td data="stock">{escape(str(p.get("stock", "")))}</td></tr>'
             for p in matches[(page - 1) * size : page * size]
         )
         return Response(url, {"successed": True, "contentView": rows})

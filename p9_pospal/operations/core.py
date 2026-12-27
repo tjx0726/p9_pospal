@@ -27,8 +27,8 @@ def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
-def decode(raw):
-    return json.loads(raw, object_pairs_hook=_unique_keys)
+def decode(raw, *, parse_float=float):
+    return json.loads(raw, object_pairs_hook=_unique_keys, parse_float=parse_float)
 
 
 def shape(value, required, optional=""):

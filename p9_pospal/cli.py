@@ -8,6 +8,7 @@ from . import operations, prices, profiles, reports, routes
 from .demo import Demo
 from .skill import web
 from .skill.pricing import require
+from .stock_evidence import annotate_stock
 from .stores import STORES, branch, positive_id
 
 
@@ -221,6 +222,14 @@ def capabilities():
             "submit": sorted(operations.WRITES),
             "inspect": list(operations.INSPECT),
             "liveVerified": False,
+            "transfer": {
+                "profile": "London",
+                "stages": ["create", "dispatch", "receive"],
+                "valuation": ["last", "average"],
+                "cost": "Native quote on create, original document on subsequent stages",
+                "disabledDestination": "Existing SKU only, requires native selection at each stage",
+                "verification": "Linked documents, per-SKU movements and both stores' stock",
+            },
             "stockCorrection": {
                 "actions": ["stock.set", "stocktake.apply"],
                 "maxLines": 100,
@@ -260,6 +269,8 @@ def read_store(args, client):
         max_pages=args.max_pages,
         include_stock=args.kind == "stock",
     )
+    if args.kind == "stock":
+        annotate_stock(client, result)
     for item in result["products"]:
         item.pop("userId")
         require(item["uid"] is not None, "PRODUCT_UID_MISMATCH")

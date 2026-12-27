@@ -70,7 +70,11 @@
 
 ## 核验与失败处理
 
+- 关键词默认只返回启用商品，`--disabled` 只返回停用商品。若银豹索引混入另一种状态，必须在另一索引核实相同记录 ID 和 SKU UID 才按详情筛除。`search.totalRecord` 是原生候选数，`excludedByStatus` 是已核实的筛除数。索引不一致返回 `PRODUCT_ENABLE_MISMATCH`，UID 冲突返回 `PRODUCT_UID_MISMATCH`。缺失行 UID、重复记录、分页行数异常和总数变化分别返回 `PRODUCT_ROW_UID_MISSING`、`PRODUCT_DUPLICATE_ID`、`PRODUCT_PAGE_COUNT` 和 `PRODUCT_TOTAL_CHANGED`。
+- `stock` 的 `unitDetails` 提供库存归属 SKU、最小单位系数、单位换算 `exchanges`、箱包关联 `caseLinks` 和普通单单位判定 `ordinarySingleUnit`。证据不足时判定为 `null`。仅当 `blankMeansOneItem=true` 时，空基础单位的数量 1 表示该条码的一个独立库存商品。商品实际包装仍须核对条码和品名。成本只在有权限的调货预览中读取。
+- `stock` 的 `lookup` 区分 `found`、`no_match` 和 `incomplete`。查询失败的门店另有 `error`。启用商品的实际零库存保留 0。停用商品通过本店商品资料列表复核 ID、UID、主条码和库存。`stockSource=productSettings` 时 `stock` 使用列表数量，`reportedStock` 保留详情原值，`stockConcealed=true` 表示详情为零但列表非零。列表无法核实或两个非零数字矛盾时，不采用详情零值，返回 `stock=null` 和不完整状态。库存报表只覆盖启用商品，不能用缺行推断零库存。
 - `stock`、`products`、`stock-history` 的精确条码默认涵盖启用和停用商品。用 `--disabled` 限定停用商品。停用与零库存分别判断。历史查询仍要求唯一匹配，调价预览的筛选规则不变。
+- `stock-history` 的行时间保留银豹原始值。调货流水时间与网页单据显示时间可能不同，不要只用短时间窗口判断未收货。按货流单号、条码、方向、数量和关联出入库单核对，另计期间销售。查询窗口的时区不能用来推断所有行的时区。
 - 传输失败时按店检查 `error` 和 `stage`。例如 `TRANSPORT_TIMEOUT` 配合 `shared_identity` 表示共享登录的身份核验超时，尚未查分店。身份核验的网络超时为 60 秒，其他请求为 25 秒。不会自动重登。若仅一店失败，退出码 2 的输出仍包含另一店的结果。
 - `TRANSPORT_DNS`、`TRANSPORT_TLS`、`TRANSPORT_CONNECTION` 分别表示域名解析、TLS、连接异常。`RESPONSE_COMPRESSION` 和 `RESPONSE_ENCODING` 表示解压或解码失败。错误中不输出原始异常内容。
 

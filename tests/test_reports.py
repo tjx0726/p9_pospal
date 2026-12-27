@@ -338,6 +338,95 @@ class ReadTests(unittest.TestCase):
             _, result = run("stock", *BASE, "--keyword", "Box")
             self.assertFalse(result["stores"]["RR"]["products"])
 
+    def test_blank_stock_unit_needs_positive_evidence(self):
+        data = Demo()
+        p = data.products[1]
+        with patch("p9_pospal.cli.Demo", return_value=data):
+
+            def details():
+                rc, result = run("stock", "--demo", "--store", "RR", "--barcode", "000-BOX")
+                self.assertEqual(rc, 0)
+                product = result["stores"]["RR"]["products"][0]
+                self.assertNotIn("buyPrice", product)
+                return product["unitDetails"]
+
+            self.assertTrue(details()["blankMeansOneItem"])
+            p.update(isEnableVirtualStock=True)
+            self.assertFalse(details()["blankMeansOneItem"])
+            p.update(isEnableVirtualStock=False, StockProductUid="22")
+            self.assertFalse(details()["ordinarySingleUnit"])
+            del p["StockProductUid"]
+            self.assertIsNone(details()["ordinarySingleUnit"])
+            self.assertFalse(details()["blankMeansOneItem"])
+
+    def test_zero_missing_and_concealed_stock_are_distinct(self):
+        data = Demo()
+        data.products[1].update(enable=0, stock=6)
+        data.products[2].update(enable=1, stock=0)
+        with patch("p9_pospal.cli.Demo", return_value=data):
+            rc, result = run("stock", *BASE, "--barcode", "000-ALIAS")
+            self.assertEqual(rc, 0)
+            rr, cw = (result["stores"][k]["products"][0] for k in ("RR", "CW"))
+            self.assertEqual((cw["stock"], cw["enable"], cw["stockSource"]), (0, 1, "detail"))
+            self.assertEqual((rr["stock"], rr["enable"], rr["stockSource"]), (6, 0, "productSettings"))
+            self.assertTrue(rr["stockConcealed"])
+            self.assertEqual(rr["reportedStock"], 0)
+            rc, result = run("stock", *BASE, "--barcode", "000-MISSING")
+            self.assertEqual(rc, 0)
+            for branch in result["stores"].values():
+                self.assertEqual(branch["lookup"], "no_match")
+                self.assertEqual(branch["products"], [])
+            data.products[1]["stock"] = None
+            rc, result = run("stock", *BASE, "--barcode", "000-BOX")
+            self.assertEqual(rc, 2)
+            branch = result["stores"]["RR"]
+            self.assertEqual(branch["lookup"], "incomplete")
+            self.assertFalse(branch["complete"])
+            self.assertIsNone(branch["products"][0]["stock"])
+            self.assertEqual(result["stores"]["CW"]["products"][0]["stock"], 0)
+
+    def test_case_links_and_units_are_scoped_and_projected(self):
+        from p9_pospal.units import unit_details
+
+        p = Demo().products[1]
+        p.update(
+            baseUnitName="Pack",
+            productUnitExchangeList=[
+                {
+                    "productUnitUid": 7,
+                    "productUnitName": "Pack",
+                    "isBase": 1,
+                    "unitQuantity": 1,
+                    "baseUnitQuantity": 1,
+                },
+                {
+                    "productUnitUid": 8,
+                    "productUnitName": "Case",
+                    "isBase": 0,
+                    "unitQuantity": 1,
+                    "baseUnitQuantity": 8,
+                },
+            ],
+        )
+        link = {
+            "userId": p["userId"],
+            "caseProductUid": "35",
+            "caseItemProductUid": p["uid"],
+            "caseItemProductQuantity": 8,
+            "private": "hidden",
+        }
+        detail = {"product": p, "caseproductItems": [link]}
+        evidence = unit_details(detail)
+        self.assertTrue(evidence["isCaseItem"])
+        self.assertEqual(
+            evidence["caseLinks"], [{"caseUid": "35", "itemUid": p["uid"], "itemsPerCase": "8"}]
+        )
+        self.assertEqual(evidence["exchanges"][1]["baseUnitQuantity"], "8")
+        self.assertFalse(evidence["ordinarySingleUnit"])
+        link["userId"] = "999"
+        with self.assertRaisesRegex(web.QueryError, "STOCK_CASE_SCOPE"):
+            unit_details(detail)
+
     def test_branch_timeout_preserves_other_stock_in_either_order(self):
         original = web.Session.search
 

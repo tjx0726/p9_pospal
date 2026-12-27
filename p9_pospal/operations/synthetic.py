@@ -3,6 +3,7 @@
 
 import json
 from copy import deepcopy
+from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from zoneinfo import ZoneInfo
 
@@ -123,6 +124,16 @@ TEMPLATE = dict(
     sellPrice2=25,
     customerPrice=19,
     buyPrice=10,
+    lastBuyPrice=10,
+    StockProductUid=UID,
+    ToMinUnitProductCoefficient=1,
+    IsCaseItemProduct=False,
+    enableBatch=0,
+    enableSN=0,
+    isEnableVirtualStock=False,
+    ignoreStock=False,
+    UseSpec=False,
+    specNum=0,
     productCommonAttribute={},
 )
 
@@ -188,6 +199,7 @@ class Server:
         self.approved = False
         self.auto = False
         self.timeout = False
+        self.allow_disabled_destination = False
         self.workflow = {"ConfirmStockIn": 1, "ConfirmStockOut": 1}
 
     def prepare(self, action):
@@ -275,6 +287,7 @@ class Server:
             )
         if route == "/StockFlow/StockFlowOut":
             return (
+                '<input id="hasPriceAuth" value="True"><script>var cfgAuthData={"confirmOut":true};</script>'
                 '<input id="stockFlowUid" value="902"><div class="btnCreateStockFlowOut" data-flag="1" '
                 'data="1"></div><script>var storeOutOptions='
                 + stores
@@ -379,16 +392,56 @@ class Server:
             }
         if route == "FindProduct":
             product = next(p for p in self.products.values() if p["id"] == form["productId"])
+            if not product["enable"]:
+                product = dict(product, stock=0)
             return {"product": product, **self.specs.get(product["barcode"], {})}
         if route in ("LoadProductsByPage", "LoadProductSummary"):
-            p = self.products[form["userId"]]
-            ok = form["enable"] == p["enable"] and form["keyword"] in (
-                [p["barcode"]] + [a["extBarcode"] for a in p["productExtBarcodes"]]
-            )
+            matches = [
+                p
+                for p in self.products.values()
+                if p["userId"] == form["userId"]
+                and form["enable"] == p["enable"]
+                and form["keyword"]
+                in [p["barcode"], *(a["extBarcode"] for a in p["productExtBarcodes"])]
+            ]
             return {
-                "totalRecord": int(ok),
-                "contentView": f'<tr data="{p["id"]}" data-uid="{p["uid"]}"></tr>' if ok else "",
+                "totalRecord": len(matches),
+                "contentView": "".join(
+                    f'<tr data="{p["id"]}" data-uid="{p["uid"]}"><td data="barcode">{escape(p["barcode"])}</td>'
+                    f'<td data="stock">{escape(str(p["stock"]))}</td></tr>'
+                    for p in matches
+                ),
             }
+        if route == "QueryProduct":
+            source = self.sku(form["userId"], form["productUid"])
+            destination = self.sku(form["toUserId"], form["productUid"])
+            blocked = not destination["enable"] and not self.allow_disabled_destination
+            field = {"2": "buyPrice", "5": "lastBuyPrice"}[form["rationPriceType"]]
+            data = {
+                k: source[k]
+                for k in (
+                    "stock",
+                    "barcode",
+                    "enableSN",
+                    "enableBatch",
+                    "productUnitExchangeList",
+                    "buyPrice",
+                    "lastBuyPrice",
+                )
+            }
+            data.update(
+                txtUid=source["uid"],
+                orderPrice=source[field],
+                missingSpecifiedRationPrice=False,
+                MergeItem=False,
+            )
+            css = "noSelectRow" if blocked else ""
+            disabled = "disabled" if blocked else ""
+            view = (
+                f'<table><tr data="{source["uid"]}" class="{css}" rowjson="{escape(encode(data))}">'
+                f'<td><input class="cb_productOption" {disabled}></td></tr></table>'
+            )
+            return {"productNum": 1, "view": view, "groupByArtNO": False, "hasCombProduct": False}
         if route == "LoadProductPriceScheduleList":
             return {
                 "view": table(["备注"], [({"data": k}, [r["remark"]]) for k, r in self.rules.items()])
@@ -399,6 +452,19 @@ class Server:
             return {"wf": {"StockFlowOut": self.workflow}}
         if route == "LoadStockFlowJson":
             return {"stockFlow": self.documents[form["stockFlowId"]]}
+        if route == "LoadStockFlow":
+            doc = self.documents[form["id"]]
+            button = (
+                "btnConfirmStockFlowOutAndCreateStockFlowIn"
+                if doc["stockflowTypeNumber"] == 13
+                else "btnConfirmStockFlowIn"
+            )
+            return {
+                "model": {"id": doc["id"], "stockflowTypeNumber": doc["stockflowTypeNumber"]},
+                "hasProductAreaAuth": False,
+                "detailData": {"hasSFItemArea": False},
+                "view": "" if doc["confirmed"] else f'<a class="{button}" data="{doc["id"]}"></a>',
+            }
         if route in ("LoadStockFlowByPage", "LoadStockFlowSummary"):
             rows = []
             for doc in self.documents.values():
@@ -434,8 +500,10 @@ class Server:
             }
         raise AssertionError(route)
 
+    def sku(self, store, uid):
+        return next(p for p in self.products.values() if p["userId"] == store and p["uid"] == uid)
+
     def new_flow(self, docid, store, kind, body):
-        i = body["items"][0]
         purchase = "fromUserId" not in body
         doc = {
             "id": docid,
@@ -445,21 +513,29 @@ class Server:
             "remarks": body["remarks"],
             "confirmed": 0,
             "orderNumber": "FLOW-" + docid,
+            "confirmationRequired": True,
             "sn": "SN-" + docid,
             "stockFlowExt": {"rationPriceType": body.get("rationPriceType"), "supplierUid": SUPPLIER},
-            "stockFlowItems": [
+            "stockFlowItems": [],
+        }
+        for i in body["items"]:
+            code = i.get("barcode", CODE)
+            product = next(
+                p for p in self.products.values() if p["userId"] == store and p["barcode"] == code
+            )
+            total = Decimal(str(i["buyPrice"])) * int(i["quantity"])
+            doc["stockFlowItems"].append(
                 {
-                    "productUid": UID,
-                    "barcode": CODE,
+                    "productUid": product["uid"],
+                    "barcode": code,
                     "stockflowid": docid,
                     "supplierUid": SUPPLIER,
                     "updateStock": i["quantity"],
                     "buyPrice": i["buyPrice"],
-                    "amount": 10 * int(i["quantity"]),
+                    "amount": str(total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
                     "stockFlowItemExt": {"giftBaseUnitQuantity": i.get("giftQuantity", 0)},
                 }
-            ],
-        }
+            )
         if purchase:
             doc["productPurchaseId"] = "301"
         else:
@@ -469,19 +545,21 @@ class Server:
 
     def move(self, doc, direction):
         store = doc["toUserId"]
-        item = doc["stockFlowItems"][0]
-        qty = int(item["updateStock"]) + item["stockFlowItemExt"]["giftBaseUnitQuantity"]
         doc["confirmed"] = 1
-        self.products[store]["stock"] += direction * qty
-        self.history[store].append(
-            {
-                "productUid": "0",
-                "linkKey": doc["sn"],
-                "updateQuantity": qty,
-                "changeType": "stockOut" if direction < 0 else "stockIn",
-                "stockflowTypeNumber": doc["stockflowTypeNumber"],
-            }
-        )
+        for item in doc["stockFlowItems"]:
+            qty = int(item["updateStock"]) + item["stockFlowItemExt"]["giftBaseUnitQuantity"]
+            self.sku(store, item["productUid"])["stock"] += direction * qty
+            self.history[store].append(
+                {
+                    "productUid": "0",
+                    "barcode": item["barcode"],
+                    "userId": store,
+                    "linkKey": doc["sn"],
+                    "updateQuantity": qty,
+                    "changeType": "stockOut" if direction < 0 else "stockIn",
+                    "stockflowTypeNumber": doc["stockflowTypeNumber"],
+                }
+            )
 
     def save(self, actor, action, form):
         if action == "stocktake.finish":
@@ -543,7 +621,8 @@ class Server:
                 confirmed=0,
                 stockflowTypeNumber=12,
             )
-            arrival["stockFlowItems"][0]["stockflowid"] = "102"
+            for item in arrival["stockFlowItems"]:
+                item["stockflowid"] = "102"
             self.documents["102"] = arrival
         elif action == "transfer.receive":
             self.move(self.documents[form["stockFlowId"]], 1)

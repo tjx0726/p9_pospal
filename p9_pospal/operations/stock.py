@@ -203,25 +203,40 @@ def check_ledger(ctx, products, lines, direction, doc, linked=None):
         )
         # The exact-barcode history can return productUid "0". In that case the
         # scoped SKU read and the document's own item UID are still mandatory.
-        movements = [
-            r
-            for r in response["stockChangeLogs"]
-            if str(r.get("linkKey")) == number
-            and str(r.get("productUid")) in ("0", str(old["uid"]))
-            and r.get("changeType") == ("stockOut" if direction < 0 else "stockIn")
-            and str(r.get("stockflowTypeNumber")) == str(doc["stockflowTypeNumber"])
-        ]
+        logs = response.get("stockChangeLogs")
+        require(
+            isinstance(logs, list)
+            and all(
+                isinstance(r, dict)
+                and str(r.get("userId", store)) == store
+                and r.get("barcode", code) == code
+                and str(r.get("productUid")) in ("0", str(old["uid"]))
+                for r in logs
+            ),
+            "HISTORY_SCOPE",
+        )
+        movements = [r for r in logs if str(r.get("linkKey")) == number]
+        require(
+            all(
+                r.get("changeType") == ("stockOut" if direction < 0 else "stockIn")
+                and str(r.get("stockflowTypeNumber")) == str(doc["stockflowTypeNumber"])
+                for r in movements
+            ),
+            "LEDGER_DIRECTION",
+        )
         # Native updateQuantity is a positive magnitude for both directions.
         values = [decimal(r["updateQuantity"]) for r in movements]
         require(values and min(values) > 0 and sum(values) == qty + gift, "LEDGER_DELTA")
     return number
 
 
-def check_stock(ctx, products, lines, direction, doc=None, linked=None, supplier=None):
+def check_stock(
+    ctx, products, lines, direction, doc=None, linked=None, supplier=None, *, lookup=product
+):
     store = positive(next(iter(products.values()))["userId"])
 
     def refresh(c):
-        return product_reads(c.read, [(store, seed(p)) for p in products.values()], product)
+        return product_reads(c.read, [(store, seed(p)) for p in products.values()], lookup)
 
     if doc:
         sn, after = independent(
@@ -243,9 +258,17 @@ def check_stock(ctx, products, lines, direction, doc=None, linked=None, supplier
         require(
             all(
                 fresh.get(k) == old.get(k)
-                for k in ("sellPrice", "sellPrice2", "customerPrices", "barcode", "baseUnitName")
+                for k in (
+                    "sellPrice",
+                    "sellPrice2",
+                    "customerPrices",
+                    "barcode",
+                    "baseUnitName",
+                    "enable",
+                )
             ),
             "UNEXPECTED_PRODUCT_CHANGE",
         )
     if doc:
         return sn
+    return current

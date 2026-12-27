@@ -201,7 +201,7 @@ class CliTests(unittest.TestCase):
         for payload in (
             {"name": {"hidden": "PRIVATE-MARKER"}},
             {"sellPrice": ["PRIVATE-MARKER"]},
-            {"enable": 0},
+            {"enable": 2},
         ):
             service = test_web.Service({"productFields": payload})
             with (
@@ -210,9 +210,7 @@ class CliTests(unittest.TestCase):
             ):
                 rc, result = run("products", "--web", "--profile", "RR", "--keyword", "Box", env=ENV)
             self.assertEqual(rc, 1)
-            self.assertIn(
-                result["stores"]["RR"]["error"], ["PRODUCT_CONTRACT", "PRODUCT_SEARCH_CHANGED"]
-            )
+            self.assertEqual(result["stores"]["RR"]["error"], "PRODUCT_CONTRACT")
 
     def test_price_plan_hash_and_simulation(self):
         rc, result = run("prices", "plan", *PLAN)

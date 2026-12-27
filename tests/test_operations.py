@@ -106,6 +106,268 @@ class Operations(unittest.TestCase):
             self.assertTrue(self.run_job(job)["verified"])
         self.assertEqual([self.server.products[i]["stock"] for i in ("20", "30")], [8, 12])
 
+    def test_native_transfer_prices_bound_to_plan(self):
+        job = dict(OUT, lines=[{"barcode": CODE, "quantity": 2}])
+        self.server.products["20"].update(lastBuyPrice="1.2225", buyPrice=0, sellPrice=999)
+        last = self.run_job(job, False)
+        self.assertEqual(last["items"][0]["buyPrice"], "1.2225")
+        self.assertEqual(last["items"][0]["ItemAmount"], "2.45")
+        self.assertEqual(last["total"], "2.45")
+        average = self.run_job(dict(job, valuation="average"), False)
+        self.assertEqual(average["items"][0]["buyPrice"], "0")
+        self.assertNotEqual(average["planId"], last["planId"])
+        self.assertNotIn("cost", job["lines"][0])
+        self.server.products["20"]["lastBuyPrice"] = 2
+        with self.assertRaisesRegex(QueryError, "PLAN_MISMATCH"):
+            self.run_job(job, plan=last["planId"])
+        with self.assertRaisesRegex(QueryError, "TRANSFER_COST_CHANGED"):
+            self.run_job(OUT)
+        self.assertFalse(self.server.writes)
+
+    def test_intervening_sale_invalidates_approval_but_not_document_history(self):
+        plan = self.run_job(OUT, False)
+
+        def sell_one(reference):
+            self.server.products["30"]["stock"] -= 1
+            self.server.history["30"].append(
+                {
+                    "barcode": CODE,
+                    "productUid": UID,
+                    "changeType": "stockSell",
+                    "linkKey": reference,
+                    "updateQuantity": 1,
+                }
+            )
+
+        sell_one("sale-before")
+        with self.assertRaisesRegex(QueryError, "PLAN_MISMATCH"):
+            self.run_job(OUT, plan=plan["planId"])
+        self.assertFalse(self.server.writes)
+        for job in (OUT, DISPATCH, ARRIVE):
+            self.run_job(job)
+        sell_one("sale-after")
+        report = self.run_job(dict(MOVE, action="transfer.inspect", outId="101"), False)
+        self.assertEqual(report["stock"][CODE]["destinationStock"], "10")
+        self.assertEqual(report["ledgersVerified"], ["CW", "RR"])
+        delta = sum(
+            r["updateQuantity"] * (1 if r["changeType"] == "stockIn" else -1)
+            for r in self.server.history["30"]
+        )
+        self.assertEqual(10 + delta, int(report["stock"][CODE]["destinationStock"]))
+
+    def test_receipt_requires_matching_dispatch_history(self):
+        self.run_job(OUT)
+        self.run_job(DISPATCH)
+        self.server.history["20"][0]["barcode"] = "other"
+        with self.assertRaisesRegex(QueryError, "LEDGER_DELTA"):
+            self.run_job(ARRIVE)
+        self.assertEqual(len(self.server.writes), 2)
+
+    def test_transfer_rejects_combined_workflow_and_missing_cost_permission(self):
+        self.server.workflow["ConfirmStockIn"] = 0
+        with self.assertRaisesRegex(QueryError, "COMBINED_WORKFLOW"):
+            self.run_job(OUT)
+        self.server.workflow["ConfirmStockIn"] = 1
+        get = self.server.get
+        self.server.get = lambda route: get(route).replace('value="True"', 'value="False"')
+        with self.assertRaisesRegex(QueryError, "TRANSFER_COST_PERMISSION"):
+            self.run_job(OUT)
+        self.assertFalse(self.server.writes)
+
+    def test_bad_quotes_do_not_fall_back_to_retail_or_explicit_cost(self):
+        from html import escape
+
+        read = self.server.read
+        for old, new, code in [
+            ('"orderPrice":10', '"orderPrice":null', "TRANSFER_COST_UNAVAILABLE"),
+            ('"orderPrice":10', '"orderPrice":20', "TRANSFER_COST_MISMATCH"),
+            (
+                '"missingSpecifiedRationPrice":false',
+                '"missingSpecifiedRationPrice":true',
+                "TRANSFER_COST_UNAVAILABLE",
+            ),
+            ('"barcode":"000101"', '"barcode":"999"', "TRANSFER_QUOTE_IDENTITY"),
+            ('"txtUid":"' + UID + '"', '"txtUid":"42"', "TRANSFER_QUOTE_IDENTITY"),
+            ('"stock":10', '"stock":11', "TRANSFER_QUOTE_IDENTITY"),
+            ('"productUnitExchangeList":[]', '"productUnitExchangeList":null', "STOCK_UNIT_SCHEMA"),
+        ]:
+
+            def tamper(route, form, old=old, new=new):
+                result = read(route, form)
+                if route == "/StockFlow/QueryProduct":
+                    result["view"] = result["view"].replace(escape(old), escape(new))
+                return result
+
+            self.server.read = tamper
+            with self.subTest(field=old), self.assertRaisesRegex(QueryError, code):
+                self.run_job(OUT)
+        self.assertFalse(self.server.writes)
+
+    def test_quote_change_during_apply_prevents_submission(self):
+        read = self.server.read
+        calls = 0
+
+        def change(route, form):
+            nonlocal calls
+            if route == "/StockFlow/QueryProduct":
+                calls += 1
+                if calls == 3:
+                    self.server.products["20"]["lastBuyPrice"] = 3
+            return read(route, form)
+
+        self.server.read = change
+        with self.assertRaisesRegex(QueryError, "CONCURRENT_CHANGE"):
+            self.run_job(dict(OUT, lines=[{"barcode": CODE, "quantity": 1}]))
+        self.assertFalse(self.server.writes)
+
+    def test_disabled_requires_native_eligibility_on_each_stage(self):
+        self.server.products["30"]["enable"] = 0
+        for job in (OUT, DISPATCH, ARRIVE):
+            self.server.allow_disabled_destination = False
+            with self.assertRaisesRegex(QueryError, "DESTINATION_PRODUCT_DISABLED"):
+                self.run_job(job)
+            self.server.allow_disabled_destination = True
+            preview = self.run_job(job, False)
+            self.assertFalse(preview["stock"][CODE]["destinationEnabled"])
+            self.assertTrue(preview["stock"][CODE]["destinationStockConcealed"])
+            self.assertEqual(preview["stock"][CODE]["destinationStock"], "10")
+            self.assertTrue(self.run_job(job)["verified"])
+        self.assertEqual(
+            [action for _, action, _ in self.server.writes],
+            ["transfer.create", "transfer.dispatch", "transfer.receive"],
+        )
+        self.assertEqual(self.server.products["30"]["enable"], 0)
+        self.assertEqual(self.server.products["30"]["stock"], 12)
+
+    def test_disabled_source_or_unverified_unit_stops_transfer(self):
+        for fields, error in [
+            ({"enable": 0}, "SOURCE_PRODUCT_DISABLED"),
+            ({"StockProductUid": "123"}, "TRANSFER_UNIT_UNVERIFIED"),
+            ({"isCaseProduct": 1}, "TRANSFER_UNIT_UNVERIFIED"),
+            ({"ToMinUnitProductCoefficient": 8}, "TRANSFER_UNIT_UNVERIFIED"),
+            ({"productUnitExchangeList": None}, "TRANSFER_UNIT_UNVERIFIED"),
+            ({"name": "other"}, "CROSS_STORE_SKU"),
+        ]:
+            self.server = Server()
+            self.server.products["20"].update(fields)
+            with self.subTest(fields=fields), self.assertRaisesRegex(QueryError, error):
+                self.run_job(OUT)
+            self.assertFalse(self.server.writes)
+
+    def test_disabled_destination_does_not_relax_identity_or_other_operations(self):
+        self.server.allow_disabled_destination = True
+        dest = self.server.products["30"]
+        dest.update(enable=0)
+        with self.assertRaisesRegex(QueryError, "PRODUCT_IDENTITY"):
+            self.run_job(PRICE, False)
+        dest.update(uid="777", StockProductUid="777")
+        with self.assertRaisesRegex(QueryError, "CROSS_STORE_SKU"):
+            self.run_job(OUT)
+        dest.update(barcode="000102")
+        with self.assertRaisesRegex(QueryError, "PRODUCT_MATCH"):
+            self.run_job(OUT)
+        self.assertFalse(self.server.writes)
+
+    def test_native_rejection_is_terminal(self):
+        def reject(*args):
+            raise QueryError("BUSINESS_REJECTED")
+
+        self.server.save = reject
+        with self.assertRaisesRegex(QueryError, "TRANSFER_CREATE_REJECTED"):
+            self.run_job(OUT)
+        self.assertEqual(len(self.server.writes), 1)
+        self.assertFalse(self.server.documents)
+        self.assertIn("rejected_or_session_lost", (self.directory / "move-create.jsonl").read_text())
+
+    def test_padded_native_valuation_and_stock_decimals(self):
+        from html import escape
+
+        read = self.server.read
+
+        def padded(route, form):
+            result = read(route, form)
+            if route == "/StockFlow/QueryProduct":
+                for key in ("orderPrice", "lastBuyPrice", "stock"):
+                    field = escape(f'"{key}":10')
+                    result["view"] = result["view"].replace(field, field + ".00000000")
+            return result
+
+        self.server.read = padded
+        self.assertEqual(self.run_job(OUT, False)["total"], "20.00")
+
+    def test_pending_document_requires_matching_control(self):
+        self.run_job(OUT)
+        read = self.server.read
+
+        def missing(route, form):
+            result = read(route, form)
+            if route == "/StockFlow/LoadStockFlow":
+                result["view"] = result["view"].replace('data="101"', 'data="103"')
+            return result
+
+        self.server.read = missing
+        with self.assertRaisesRegex(QueryError, "DISPATCH_CONTROL_UNAVAILABLE"):
+            self.run_job(DISPATCH)
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_two_line_three_stage_transfer_and_inspection(self):
+        from copy import deepcopy
+
+        newcode = "000102"
+        for s, first, second in (("20", 40, 30), ("30", 0, 7)):
+            p = self.server.products[s]
+            p["stock"] = first
+            self.server.products[s + "other"] = dict(
+                deepcopy(p),
+                id=s + "2",
+                uid="808",
+                StockProductUid="808",
+                stock=second,
+                barcode=newcode,
+                name="Second",
+                lastBuyPrice=3,
+            )
+            p.update(
+                baseUnitName="Box",
+                productUnitExchangeList=[
+                    {
+                        "productUnitUid": s + "8",
+                        "productUnitName": "Box",
+                        "isBase": 1,
+                        "unitQuantity": 1,
+                        "baseUnitQuantity": 1,
+                        "enable": 1,
+                        "exchangeQuantity": 1,
+                    }
+                ],
+            )
+        self.server.products["30"]["enable"] = 0
+        self.server.allow_disabled_destination = True
+        lines = [{"barcode": code, "quantity": 10} for code in (CODE, newcode)]
+        inspect = dict(MOVE, lines=lines, action="transfer.inspect", outId="101")
+        for job, expected, ledgers in [
+            (OUT, [40, 0, 30, 7], []),
+            (DISPATCH, [30, 0, 20, 7], ["CW"]),
+            (ARRIVE, [30, 10, 20, 17], ["CW", "RR"]),
+        ]:
+            self.assertTrue(self.run_job(dict(job, lines=lines))["verified"])
+            self.assertEqual(
+                [self.server.products[k]["stock"] for k in ("20", "30", "20other", "30other")], expected
+            )
+            self.server.products["20"]["lastBuyPrice"] = 55
+            report = self.run_job(inspect, False)
+            stock = report["stock"][CODE]
+            self.assertEqual(stock["destinationStock"], str(expected[1]))
+            self.assertFalse(stock["destinationEnabled"])
+            self.assertEqual(stock["destinationStockConcealed"], expected[1] > 0)
+            self.assertEqual(report["total"], "130.00")
+            self.assertEqual(report["ledgersVerified"], ledgers)
+            self.assertEqual(report["costs"], {CODE: "10", newcode: "3"})
+        self.server.history["30"][1]["updateQuantity"] = 9
+        with self.assertRaisesRegex(QueryError, "LEDGER_DELTA"):
+            self.run_job(inspect, False)
+        self.assertEqual(len(self.server.writes), 3)
+
     def test_price(self):
         self.server.timeout = True
         result = self.run_job(PRICE)
@@ -279,7 +541,7 @@ class Operations(unittest.TestCase):
     def test_count_stops_after_first_uncertain_response(self):
         second = dict(COUNT["lines"][0], id="202", uid="902", barcode="000102")
         self.server.products["extra"] = dict(
-            self.server.products["20"], id="202", uid="902", barcode="000102"
+            self.server.products["20"], id="202", uid="902", StockProductUid="902", barcode="000102"
         )
         self.server.timeout = True
         with self.assertRaisesRegex(QueryError, "RECONCILE_BEFORE_CONTINUING"):

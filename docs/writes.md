@@ -1,6 +1,6 @@
 # 银豹写入命令（本地开发版）
 
-**仅通过合成数据验证，未在真实门店提交。** 普通查询和 `prices` 命令保持原行为。会员充值暂缓。所有示例使用合成数据。
+**写入仅通过合成数据验证。** 调货预览和已有调货单核对均为只读操作。会员充值暂缓。所有示例使用合成数据。
 
 ## 预览、提交与核对
 
@@ -86,12 +86,22 @@ JSON
 ### 跨店调货
 
 ```json
-{"action":"transfer.create","key":"demo-transfer","source":"CW","destination":"RR","reference":"MOVE-123","valuation":"last","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
+{"action":"transfer.create","key":"demo-transfer","source":"CW","destination":"RR","reference":"MOVE-123","valuation":"last","lines":[{"barcode":"000101","quantity":2}]}
 {"action":"transfer.dispatch","key":"demo-dispatch","source":"CW","destination":"RR","outId":"101","outUid":"902","number":"FLOW-101","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
 {"action":"transfer.receive","key":"demo-arrive","source":"CW","destination":"RR","outId":"101","outUid":"902","inId":"102","number":"FLOW-101","lines":[{"barcode":"000101","quantity":2,"cost":"10.00"}]}
 ```
 
-只支持分步确认出入库的流程。建单不扣库存，发货核对来源店扣减和关联入库单，收货核对目的店增加及两侧流水。只读核对使用 `transfer.inspect`，保留 source、destination、outId 和 lines。
+用 London 登录，显式传入两家店。仅支持独立记库存、无拆分与多单位换算的普通 SKU。两店按主条码、SKU UID、名称和基础单位核对，门店记录 ID 和单位 UID 可以不同。每行可分别提供 `sourceRef`、`destinationRef`，各含本店的字符串 `id` 和 `uid`。
+
+预览中的 `total` 为每行数量乘以单价、各自四舍五入至分后相加的金额。审批摘要包含该合计、逐行成本和估值方法。停用商品的调货和库存校正都按商品资料列表复核余额，不能用详情中被隐藏的零覆盖实际库存。调货回查若发现启用状态变化，停止并按原单核对。
+
+`transfer.create` 按 `valuation` 读取原生调货选品器的 `orderPrice`。`last`（5）核对上次进货价，`average`（2）核对平均进货价。缺价、无权限或单价不符即停止。允许明确的零成本，绝不回退到售价。每行可省略 `cost`，提供时视为预期值。预览和摘要包含成本、行金额、两店库存及目的店状态。提交前再次核价，变化后须重新预览审批。后续阶段按原单成本核对。
+
+来源商品必须启用。按[银豹调货设置](https://blog.pospal.cn/kb/8286)，收货店可能允许接收停用商品。对于已存在的停用 SKU，每一阶段都必须从精确的来源店、目的店和 SKU 取得可勾选行。无法选择时返回 `DESTINATION_PRODUCT_DISABLED`。不得推断总部开关的默认值、自动启用商品或代建缺失 SKU。核对返回的 `stock` 和 `destinationEnabled`。原生选品被拒时返回 `TRANSFER_QUOTE_REJECTED`。提交被拒时返回 `TRANSFER_CREATE_REJECTED`、`TRANSFER_DISPATCH_REJECTED` 或 `TRANSFER_RECEIVE_REJECTED`。停止并核对原单，不自动重试。
+
+只支持分步确认出入库。建单核对两店库存不变，发货核对来源店扣减和关联入库单，收货核对目的店增加及两侧流水。发货和收货预览还要核对对应待办单据的原生确认按钮。按钮可见不代表线上写入授权。
+
+只读核对用 `transfer.inspect`，保留 `source`、`destination`、`outId` 和 `lines`。按已确认阶段核对单据和库存流水，返回 `ledgersVerified` 及当前两店库存。默认回查 30 天，可传 `days`（1 至 180）。当前库存另受销售等变动影响。若流水缺失或延迟，先复核原单，不要另开新单。
 
 ## 故障处理
 

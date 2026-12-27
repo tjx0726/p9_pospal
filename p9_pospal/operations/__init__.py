@@ -48,8 +48,10 @@ POST = {
     "/ProductPurchase/LoadProductPurchaseSummary",
     "/ProductPurchase/LoadProductPurchaseByPage",
     "/StockFlow/LoadUserProcessSetting",
+    "/StockFlow/QueryProduct",
     "/StockFlow/LoadStockFlowSummary",
     "/StockFlow/LoadStockFlowByPage",
+    "/StockFlow/LoadStockFlow",
     "/StockFlow/LoadStockFlowJson",
     "/Inventory/LoadStockChangeHistory",
     "/Product/LoadProductSummary",
@@ -172,6 +174,8 @@ class Context:
         except Exception as exc:
             if isinstance(exc, QueryError) and exc.code in ("BUSINESS_REJECTED", "ACCESS_OR_SESSION"):
                 self.record("rejected_or_session_lost")
+                if exc.code == "BUSINESS_REJECTED" and action.startswith("transfer."):
+                    raise QueryError(action.upper().replace(".", "_") + "_REJECTED") from None
                 raise
             self.record("response_uncertain")
             reply = {}

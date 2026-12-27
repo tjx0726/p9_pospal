@@ -261,7 +261,7 @@
       "options": {
         "repeatPage": true
       },
-      "error": "PRODUCT_SEARCH_CHANGED"
+      "error": "PRODUCT_DUPLICATE_ID"
     },
     {
       "name": "missing_row_uid",
@@ -271,7 +271,7 @@
       "options": {
         "missingRowUid": true
       },
-      "error": "PRODUCT_SEARCH_CHANGED"
+      "error": "PRODUCT_ROW_UID_MISSING"
     },
     {
       "name": "changed_summary",
@@ -281,7 +281,7 @@
       "options": {
         "summaryChange": true
       },
-      "error": "PRODUCT_SEARCH_CHANGED"
+      "error": "PRODUCT_TOTAL_CHANGED"
     },
     {
       "name": "rejected_login",

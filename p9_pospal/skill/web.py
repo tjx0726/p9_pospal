@@ -616,6 +616,9 @@ class Session:
         return zones[0] if len(zones) == 1 else None
 
     def read_product(self, product_id):
+        return self.read_product_detail(product_id)["product"]
+
+    def read_product_detail(self, product_id):
         self.confirm_store()
         result = self.request("/Product/FindProduct", {"productId": product_id})
         product = (
@@ -629,7 +632,7 @@ class Session:
             raise QueryError("PRODUCT_STORE_MISMATCH")
         if exact_id(product.get("id")) != product_id:
             raise QueryError("PRODUCT_ID_MISMATCH")
-        return product
+        return result
 
     def search(self, keyword, enable, page_size, max_pages):
         self.confirm_store()
@@ -677,8 +680,10 @@ class Session:
                 if not product_id:
                     continue
                 uid = re.search(r"""\sdata-uid\s*=\s*["']([0-9]+)["']""", tag, re.IGNORECASE)
-                if not uid or product_id[1] in seen:
-                    raise QueryError("PRODUCT_SEARCH_CHANGED")
+                if not uid:
+                    raise QueryError("PRODUCT_ROW_UID_MISSING")
+                if product_id[1] in seen:
+                    raise QueryError("PRODUCT_DUPLICATE_ID")
                 seen.add(product_id[1])
                 rows.append({"id": product_id[1], "uid": uid[1]})
             if len(rows) != min(page_size, total - (page - 1) * page_size):
@@ -686,7 +691,7 @@ class Session:
             records.extend(rows)
         self.confirm_store()
         if summary() != total:
-            raise QueryError("PRODUCT_SEARCH_CHANGED")
+            raise QueryError("PRODUCT_TOTAL_CHANGED")
         return {
             "records": records,
             "totalRecord": total,
@@ -773,17 +778,35 @@ def query_products(
                 keyword if keyword is not None else barcode, enable, page_size, max_pages
             )
         products = []
+        other_status = None
+        excluded = 0
         for record in search["records"]:
-            product = session.read_product(record["id"])
+            detail = session.read_product_detail(record["id"])
+            product = detail["product"]
             if record.get("uid") and exact_id(product.get("uid")) != record["uid"]:
                 raise QueryError("PRODUCT_UID_MISMATCH")
-            if not ids and enable != "all" and str(product.get("enable")) != enable:
-                raise QueryError("PRODUCT_SEARCH_CHANGED")
             if any(
                 product.get(field) is not None and not isinstance(product[field], str)
                 for field in ("name", "barcode")
             ) or str(product.get("enable")) not in ("0", "1"):
                 raise QueryError("PRODUCT_CONTRACT")
+            if not ids and enable != "all" and str(product["enable"]) != enable:
+                # Some native keyword indexes contain both statuses. Exclude a
+                # mismatch only if the opposite index confirms the same ID+UID.
+                # Keep strict single-status barcode checks for price operations.
+                if keyword is None and enable != "0":
+                    raise QueryError("PRODUCT_ENABLE_MISMATCH")
+                if other_status is None:
+                    other = session.search(
+                        keyword or barcode, str(product["enable"]), page_size, max_pages
+                    )
+                    other_status = {r["id"]: r["uid"] for r in other["records"]}
+                if record["id"] not in other_status:
+                    raise QueryError("PRODUCT_ENABLE_MISMATCH")
+                if other_status[record["id"]] != record["uid"]:
+                    raise QueryError("PRODUCT_UID_MISMATCH")
+                excluded += 1
+                continue
             price = product.get("sellPrice")
             if price is not None and not (
                 type(price) is int
@@ -813,6 +836,9 @@ def query_products(
                 for key in ("id", "uid", "userId", "name", "barcode", "sellPrice", "enable")
             }
             if include_stock:
+                from ..units import unit_details
+
+                row["unitDetails"] = unit_details(detail)
                 stock = product.get("stock")
                 if stock is not None and not (
                     type(stock) in (int, float)
@@ -850,6 +876,8 @@ def query_products(
                 "totalRecord": search["totalRecord"],
                 "pages": search["pages"],
             }
+            if excluded:
+                result["search"]["excludedByStatus"] = excluded
         return result
     finally:
         if owned:
