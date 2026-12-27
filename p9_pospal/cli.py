@@ -28,6 +28,7 @@ QUERIES = {
     "payments": "Payment methods in dashboard order",
     "products": "Product details and sellPrice",
     "categories": "Product categories",
+    "suppliers": "Supplier selector by store, optionally filter by name or number",
     "stock": "Exact SKU or keyword stock, including stock flags",
     "inventory": "Paged stock report for enabled products, including category names",
     "stock-history": "Native stock changes for one exact SKU",
@@ -98,6 +99,7 @@ def query_options(p, kind):
         p.add_argument("--page-size", type=int, default=100)
         p.add_argument("--max-pages", type=int, default=20, help="1 to 100. Exit 2 if truncated.")
     if kind in (
+        "suppliers",
         "ranking",
         "lines",
         "members",

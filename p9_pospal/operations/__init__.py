@@ -8,10 +8,10 @@ from contextlib import ExitStack
 from copy import copy
 from pathlib import Path
 
-from .. import profiles
+from .. import profiles, routes
 from ..prices import load_job
 from ..skill.web import QueryError
-from . import correction, stocktake
+from . import correction, directory, merchandising, stocktake, variants
 from .adjust import adjust
 from .catalog import price
 from .core import encode, now, positive, require
@@ -19,6 +19,18 @@ from .purchase import purchase
 from .transfer import transfer
 
 WRITES = {
+    "product.create": "/Product/SaveProduct",
+    "product.update": "/Product/SaveProduct",
+    "product.copy": "/Product/CopyNewProductsToStores",
+    "variant.create": correction.VARIANT_ROUTE,
+    "variant.group": correction.VARIANT_ROUTE,
+    "variant.copy": "/Product/CopyNewProductsToStores",
+    "category.create": "/Category/AddNewCategory",
+    "category.rename": "/Category/Update",
+    "category.delete": "/Category/Delete",
+    "supplier.create": "/Supplier/SaveSupplier",
+    "supplier.update": "/Supplier/SaveSupplier",
+    "supplier.enable": "/Supplier/ChangeSupplierEnabled",
     "stocktake.finish": stocktake.FINISH,
     "stock.set": "/Product/SaveProduct",
     "stocktake.apply": "/Product/SaveProduct",
@@ -31,13 +43,24 @@ WRITES = {
     "transfer.dispatch": "/StockFlow/ConfirmStockFlowOutAndCreateStockFlowIn",
     "transfer.receive": "/StockFlow/ConfirmStockFlowIn",
 }
-INSPECT = ("stocktake.inspect", "price.inspect", "purchase.inspect", "transfer.inspect")
+INSPECT = (
+    "supplier.inspect",
+    "variant.inspect",
+    "stocktake.inspect",
+    "price.inspect",
+    "purchase.inspect",
+    "transfer.inspect",
+)
 GET = {
     "/ProductPurchase/AddNewProductPurchase",
     "/StockFlow/StockFlowOut",
     "/Product/ProductPriceScheduleOrder",
 }
 POST = {
+    routes.SUPPLIER,
+    routes.CATEGORY,
+    directory.LIST,
+    directory.FIND,
     stocktake.SUMMARY,
     stocktake.LIST,
     stocktake.DRAWER,
@@ -107,9 +130,16 @@ class Adapter:
 
     def submit(self, action, form):
         self.locked = False
+        if action == "category.create":
+            allocated = self._send(directory.CATEGORY_UID, {})
+            require(isinstance(allocated, dict) and allocated.get("successed") is True, "CATEGORY_UID")
+            form = dict(form, uid=positive(allocated["uid"]))
         if action in ("stock.set", "stocktake.apply") and "productsJson" in form:
             return self._send(correction.VARIANT_ROUTE, form)
-        return self._send(WRITES[action], form)
+        reply = self._send(WRITES[action], form)
+        if action == "category.create" and isinstance(reply, dict):
+            reply["allocatedUid"] = form["uid"]
+        return reply
 
 
 class Context:
@@ -203,6 +233,9 @@ class Context:
                     "inboundId",
                     "stockTakingId",
                     "orderNo",
+                    "uid",
+                    "id",
+                    "created",
                 )
                 if k in result
             },
@@ -216,7 +249,10 @@ def scope(job, profile):
     if action in WRITES:
         require(re.fullmatch(r"[A-Za-z0-9_-]{8,64}", job.get("key", "")), "JOB_KEY")
     family = action.split(".")[0]
-    if family == "transfer":
+    copying = action in ("product.copy", "variant.copy")
+    if copying:
+        targets = ["London", job["store"]]
+    elif family == "transfer":
         targets = [job["source"], job["destination"]]
     elif family == "price":
         targets = job["stores"]
@@ -235,6 +271,14 @@ def scope(job, profile):
         return correction.correct
     if action in ("stocktake.inspect", "stocktake.finish"):
         return stocktake.native
+    if family == "product" and action != "product.barcode":
+        return merchandising.manage
+    if family == "variant":
+        return variants.manage
+    if family == "category":
+        return directory.category
+    if family == "supplier":
+        return directory.supplier
     return {"price": price, "transfer": transfer, "purchase": purchase}.get(family, adjust)
 
 

@@ -1,6 +1,6 @@
 # 银豹写入命令（本地开发版）
 
-**写入仅通过合成数据验证。** 调货预览和已有调货单核对均为只读操作。会员充值暂缓。所有示例使用合成数据。
+**线上验证范围限普通商品直接建档和普通供应商建档。** 各创建一条测试记录，首次回查遇到字段格式差异，修正后重新读取原记录核验通过，未重复提交。已删除两条记录并复查启用、停用列表。删除使用后台原生操作，未开放通用删除命令。其余新增操作仅经合成测试。 调货预览和已有调货单核对均为只读操作。会员充值暂缓。所有示例使用合成数据。
 
 ## 预览、提交与核对
 
@@ -20,7 +20,7 @@ JSON
 
 真实预览用 `ops plan --web`，需要相应读取授权和仓库外、本人所有的 0600 JSON 文件。核对每个门店、SKU、数量、价格和单据。只有获得该次具体写入授权后，才可使用 `ops apply --submit`，传入相同 profile、门店、文件和 `--plan-id`。摘要绑定登录身份、门店映射、任务、预览及读取的商品快照。提交时重新预览。摘要不授予权限，合成摘要不能用于线上。
 
-每次操作使用独立 `key`，限 8 至 64 位 ASCII 字母、数字、下划线或连字符。每张单据、每个阶段独立调用。所有 ID、UID、条码及金额使用字符串。每家目标门店都要明确传入 `--store`，任务内使用 CW、RR、London。单店库存、条码和采购使用获准的该店 profile。统一调价和跨店调货使用 London 登录，逐店校验可见性。London 开单时无需将 London 加入目标。未接入独立 HQ 登录。
+每次操作使用独立 `key`，限 8 至 64 位 ASCII 字母、数字、下划线或连字符。每张单据、每个阶段独立调用。所有 ID、UID、条码及金额使用字符串。每家目标门店都要明确传入 `--store`，任务内使用 CW、RR、London。单店商品、分类、供应商、库存和采购使用获准的该店 profile。统一调价和跨店调货使用 London 登录，逐店校验可见性。London 为调价开单方时无需将 London 加入目标。商品和规格复制必须同时指定 London 来源和一家目标门店。未接入独立 HQ 登录。
 
 ## 操作格式
 
@@ -102,6 +102,53 @@ JSON
 只支持分步确认出入库。建单核对两店库存不变，发货核对来源店扣减和关联入库单，收货核对目的店增加及两侧流水。发货和收货预览还要核对对应待办单据的原生确认按钮。按钮可见不代表线上写入授权。
 
 只读核对用 `transfer.inspect`，保留 `source`、`destination`、`outId` 和 `lines`。按已确认阶段核对单据和库存流水，返回 `ledgersVerified` 及当前两店库存。默认回查 30 天，可传 `days`（1 至 180）。当前库存另受销售等变动影响。若流水缺失或延迟，先复核原单，不要另开新单。
+
+### 商品、规格、分类和供应商
+
+以下均为合成示例。单店示例用 `--profile CW --store CW`；两个 copy 示例用 `--profile London --store London --store CW`。每行独立保存成一份任务，先用 `ops plan --demo`，再传入相同的任务和预览摘要运行 `ops apply --demo`。演示分步预置所需记录，独立进程之间不保留数据。线上必须先取得对应操作授权，先预览，提交后按返回的真实标识核验。不要使用演示 ID。
+
+#### 商品档案
+
+```json
+{"action":"product.create","key":"demo-no-template","store":"CW","isCustomerDiscount":0,"product":{"name":"New item","barcode":"000009","categoryUid":"702","supplierUid":"701","sellPrice":"10","sellPrice2":"10","customerPrice":"10","buyPrice":"6"}}
+{"action":"product.create","key":"demo-new-item","store":"CW","template":{"barcode":"000101","id":"201","uid":"9007199254749009"},"product":{"barcode":"000205","name":"Example pack","buyPrice":"4.20","sellPrice":"6","customerPrice":"6","sellPrice2":"6","aliases":["000206"],"categoryUid":"702","supplierUid":"701"}}
+{"action":"product.update","key":"demo-edit-item","store":"CW","target":{"barcode":"000101","id":"201","uid":"9007199254749009"},"set":{"name":"Revised pack","buyPrice":"9.50","description":"Synthetic edit","addAliases":["000109"],"categoryUid":"703","supplierUid":"701"}}
+{"action":"product.copy","key":"demo-copy-item","store":"CW","source":{"barcode":"000303","id":"101","uid":"9303"}}
+```
+
+可直接指定分类、供应商和 isCustomerDiscount（0 或 1）建档，不需要模板，此模式不设单独等级价。也可从启用的无单位普通商品模板建档。只继承分类、供应商和折扣模式等基础选择，初始库存为零，采购另行入库。可指定 `customerPrices`，每项提供模板已有的 categoryUid 和 price。模板的个人价格、图片和标签不会复制给新商品。编辑仅修改列出的字段，可传 `pinyin` 和 `removeAliases`，移除项必须已存在；换主码用 `product.barcode`。跨店只复制 London 已有且目标不存在的普通商品，目标库存为零，不转出来源库存。每次一个目标店，目标分类和供应商须可验证，不自动建档。复杂拆分、共享库存和扩展供应商范围不走普通商品编辑。
+
+#### 规格
+
+```json
+{"action":"variant.group","key":"demo-new-group","store":"CW","template":{"barcode":"000101","id":"201","uid":"9007199254749009"},"groupKey":"3012311234567","products":[{"name":"Example A","barcode":"000401","specification":"A","buyPrice":"2","sellPrice":"4","customerPrice":"4","sellPrice2":"4"},{"name":"Example B","barcode":"000402","specification":"B","buyPrice":"3","sellPrice":"5","customerPrice":"5","sellPrice2":"5"}]}
+{"action":"variant.inspect","store":"CW","source":{"barcode":"000810","id":"202","uid":"810"}}
+{"action":"variant.create","key":"demo-add-sku","store":"CW","source":{"barcode":"000810","id":"202","uid":"810"},"specifications":[{"sourceUid":"811","name":"Example special","barcode":"000819","specification":"Special","retailPrice":"12","memberPrices":[{"categoryUid":"9007199254749011","price":"11"}]}]}
+{"action":"variant.copy","key":"demo-copy-sku","store":"CW","source":{"barcode":"000810","id":"102","uid":"810"},"target":{"barcode":"000810","id":"202","uid":"810"},"uids":["812"]}
+```
+
+`variant.group` 以网页格式的 13 位新组号创建 2 至 50 个规格，首个为默认规格。只读 `variant.inspect` 核对组成员和默认项。已有组新增时从指定成员继承基础资料、成本与单位，另设条码、规格、售价和明确指定的等级价，可覆盖 buyPrice。复制到现有组时指定目标店参考规格，保留其成本和本地单位，只提交缺失的 SKU。省略 target 时须指定完整组且无单位换算。拒绝箱盒拆分、颜色尺码矩阵、重复及不完整分组。请先检查商品图片、标签及其他继承属性是否符合业务需要。新增和复制的规格均为零库存。
+
+#### 分类
+
+```json
+{"action":"category.create","key":"demo-category","store":"CW","name":"Accessories","parentUid":"702"}
+{"action":"category.rename","key":"demo-rename","store":"CW","uid":"703","name":"Empty","newName":"Sleeves"}
+{"action":"category.delete","key":"demo-empty","store":"CW","uid":"703","name":"Empty"}
+```
+
+用 `categories` 核对门店分类。顶层 parentUid 为字符串 "0"。新增时在提交阶段申请 UID。改名保留父级和助记码。删除仅允许无子分类、无启用或禁用商品的单个空分类，需单独授权。不会自动同步至其他门店。
+
+#### 供应商
+
+```json
+{"action":"supplier.create","store":"CW","key":"demo-supplier","number":"0002","set":{"name":"Example Distribution","remarks":"Synthetic supplier"}}
+{"action":"supplier.inspect","store":"CW","id":"501","uid":"701","number":"0001"}
+{"action":"supplier.update","store":"CW","key":"demo-contact","id":"501","uid":"701","number":"0001","set":{"name":"New supplier name","email":"demo@example.invalid"}}
+{"action":"supplier.enable","store":"CW","key":"demo-disable","id":"501","uid":"701","number":"0001","enable":0}
+```
+
+`suppliers --demo --store CW --keyword Synthetic` 查询商品选择器内供应商，按名称或编号筛选。列表不代表全部停用记录。只读 `supplier.inspect` 按 id 和 uid 核对状态，number 可选。写入时必须提供编号。新增使用明确编号、普通购销、按单结算，不开通供应商账号。允许维护 name、pinyin、linkman、tel、email、address、remarks。启停用 1 或 0。拒绝编辑寄售、复杂关联、已绑定账号或关键字段被遮蔽的档案，不开放银行、税号和结算设置写入。日志和预览不输出联系人、电话、银行账户等敏感字段。停用前保留该店 id、uid 和 number 供后续核对。
 
 ## 故障处理
 

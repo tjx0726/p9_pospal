@@ -491,6 +491,16 @@ def query(client, args):
                 entries.append(single([c.text for c in item.children if c.tag == "h1"]))
         require(entries and all(entries), "PAYMENT_CONTRACT")
         result["rows"] = [{"name": label, "position": i} for i, label in enumerate(entries, 1)]
+    elif kind == "suppliers":
+        from .operations.directory import suppliers
+
+        rows = suppliers(request(client, routes.SUPPLIER, {"userId": client.user_id}), client.user_id)
+        term = (args.keyword or "").casefold()
+        result["rows"] = [
+            r
+            for r in rows.values()
+            if term in r["name"].casefold() or term in (r["number"] or "").casefold()
+        ]
     elif kind == "categories":
         result["rows"] = categories(client)
     elif kind == "stock-history":

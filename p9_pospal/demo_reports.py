@@ -215,8 +215,24 @@ def reply(path, form, actor, demo):
     if path in routes.DASHBOARD.values():
         kind = next(k for k, v in routes.DASHBOARD.items() if v == path)
         return {**ok, **dashboard(kind, qty)}
+    if path == routes.SUPPLIER:
+        return dict(
+            ok,
+            suppliersJson=[
+                {
+                    "userId": uid,
+                    "uid": "701",
+                    "id": {"London": "500", "CW": "501", "RR": "502"}[name],
+                    "name": "Synthetic supplier",
+                    "number": "0001",
+                }
+            ],
+        )
     if path == routes.CATEGORY:
-        return dict(ok, categorys=[{"uid": "9901", "parentUid": "0", "userId": uid, "name": "Demo"}])
+        return dict(
+            ok,
+            categorys=[{"uid": "702", "parentUid": "0", "userId": uid, "name": "Synthetic category"}],
+        )
     if path == routes.SALES:
         return dict(
             ok,

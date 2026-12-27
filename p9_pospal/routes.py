@@ -1,6 +1,7 @@
 """Reviewed read-only web forms. No raw route or arbitrary form in the CLI."""
 
 SELECTOR = "/Account/LoadSubStoresWithGradeDDLJson"
+SUPPLIER = "/Supplier/LoadSupplierDDLJson"
 CATEGORY = "/Category/LoadCategoryDDLJson"
 SALES = "/Report/LoadBusinessSummaryV2"
 RANKING = "/ReportV2/LoadProductSaleByPage"
@@ -42,6 +43,7 @@ READS = frozenset(
     {
         SELECTOR,
         CATEGORY,
+        SUPPLIER,
         SALES,
         RANKING,
         MOVEMENTS,

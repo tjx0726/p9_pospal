@@ -80,6 +80,8 @@ class Operations(unittest.TestCase):
     def run_job(self, job, apply=True, plan=None):
         login = job.get("store", "London")
         targets = (login,) if login == "CW" else ("CW", "RR")
+        if job["action"] in ("product.copy", "variant.copy"):
+            login, targets = "London", ("London", job["store"])
         profile = Profile(login, login, targets, None)
         handler = scope(job, profile)
         api = self.server.connect(STORES[login])
@@ -565,10 +567,16 @@ class Operations(unittest.TestCase):
             for line in examples.read_text().splitlines()
             if line.startswith('{"action"')
         ]
-        self.assertEqual({j["action"] for j in jobs}, set(WRITES) | {"stocktake.inspect"})
+        self.assertEqual(
+            {j["action"] for j in jobs},
+            set(WRITES) | {"stocktake.inspect", "supplier.inspect", "variant.inspect"},
+        )
         for job in jobs:
             self.server = Server()
             self.server.prepare(job["action"])
+            if job["action"] in ("variant.inspect", "supplier.inspect"):
+                self.assertTrue(self.run_job(job, False))
+                continue
             if job["action"] == "stocktake.inspect":
                 self.assertEqual(self.run_job(job, False)["state"], "summarized")
                 continue

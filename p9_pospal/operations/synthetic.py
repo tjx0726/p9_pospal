@@ -149,6 +149,51 @@ def table(headers, rows):
 class Server:
     def __init__(self):
         self.products = {s: dict(deepcopy(TEMPLATE), id=s + "1", userId=s) for s in STORES.values()}
+        self.categories = {
+            s: [
+                {
+                    "uid": "702",
+                    "userId": s,
+                    "parentUid": "0",
+                    "name": "Synthetic category",
+                    "mnemonicCode": "",
+                },
+                {"uid": "703", "userId": s, "parentUid": "0", "name": "Empty", "mnemonicCode": ""},
+            ]
+            for s in STORES.values()
+        }
+        self.suppliers = {}
+        for i, s in enumerate(STORES.values()):
+            sid = str(500 + i)
+            self.suppliers[sid] = {
+                "id": sid,
+                "uid": SUPPLIER,
+                "userId": s,
+                "number": "0001",
+                "enable": 1,
+                "name": "Synthetic supplier",
+                "pinyin": "",
+                "linkman": "",
+                "tel": "",
+                "email": "",
+                "address": "",
+                "remarks": "",
+                "gender": "男",
+                "businessMode": "0",
+                "promotionPayment": 1,
+                "deliveryFee": 0,
+                "fixedRebate": 0,
+                "supplierExt": {
+                    "userId": s,
+                    "settlementType": "2",
+                    "settlementValue": "",
+                    "bankName": "",
+                    "bankAccountName": "",
+                    "bankAccount": "",
+                    "taxpayerRegisterNumber": "",
+                    "invoiceTitle": "",
+                },
+            }
         self.specs = {}
         for i, code in enumerate(("000701", "000702")):
             other = 1 - i
@@ -204,6 +249,26 @@ class Server:
 
     def prepare(self, action):
         """Recreate fixed synthetic prerequisites for standalone CLI calls."""
+        if action == "product.copy":
+            self.products["10"].update(barcode="000303", uid="9303", StockProductUid="9303")
+        if action in ("variant.inspect", "variant.create", "variant.copy"):
+            for store, size in (("10", 3), ("20", 2)):
+                for i in range(size):
+                    uid = str(810 + i)
+                    self.products[store + uid] = dict(
+                        deepcopy(TEMPLATE),
+                        id=store + str(i + 2),
+                        userId=store,
+                        uid=uid,
+                        barcode="00081" + str(i),
+                        attribute5="demo-group",
+                        attribute6="Pack " + str(i),
+                        attribute7="1" if not i else "0",
+                        spu="demo-group",
+                        StockProductUid=uid,
+                        buyPrice=8 if store == "20" else 10,
+                        stock=0,
+                    )
         if action in ("purchase.confirm", "purchase.receive", "purchase.inspect"):
             self.order = {
                 "remarks": "synthetic",
@@ -390,19 +455,68 @@ class Server:
                 "lossCount": 1,
                 "requiresAudit": self.audit,
             }
+        if route == "LoadCategoryDDLJson":
+            return {"categorys": self.categories[form["userId"]]}
+        if route == "LoadSupplierDDLJson":
+            return {
+                "suppliersJson": encode(
+                    [
+                        v
+                        for v in self.suppliers.values()
+                        if v["userId"] == form["userId"] and v["enable"]
+                    ]
+                )
+            }
+        if route == "LoadSuppliers":
+            return {
+                "view": table(
+                    ["name", "number"],
+                    [
+                        ({"data": sid}, [v["name"], v["number"]])
+                        for sid, v in self.suppliers.items()
+                        if v["userId"] == form["userId"]
+                        and v["enable"] == form["supplierEnable"]
+                        and form["keyword"] in (v["number"], v["name"])
+                    ],
+                )
+            }
+        if route == "FindSupplier":
+            v = self.suppliers[form["id"]]
+            return {"supplierJson": encode(v), "supplierExt": v["supplierExt"]}
         if route == "FindProduct":
             product = next(p for p in self.products.values() if p["id"] == form["productId"])
             if not product["enable"]:
                 product = dict(product, stock=0)
+            if product.get("spu") and product["barcode"] not in self.specs:
+                return {
+                    "product": product,
+                    "caseproductItems": [],
+                    "moreSpecProducts": [
+                        {"productId": p["id"], "productTxtUid": p["uid"], "barcode": p["barcode"]}
+                        for p in self.products.values()
+                        if p.get("spu") == product["spu"]
+                        and p["userId"] == product["userId"]
+                        and p["id"] != product["id"]
+                    ],
+                }
             return {"product": product, **self.specs.get(product["barcode"], {})}
         if route in ("LoadProductsByPage", "LoadProductSummary"):
+            if form.get("categorysJson", "[]") != "[]":
+                return {
+                    "totalRecord": sum(
+                        p["userId"] == form["userId"]
+                        and p["enable"] == form["enable"]
+                        and p["categoryUid"] in json.loads(form["categorysJson"])
+                        for p in self.products.values()
+                    )
+                }
             matches = [
                 p
                 for p in self.products.values()
                 if p["userId"] == form["userId"]
                 and form["enable"] == p["enable"]
                 and form["keyword"]
-                in [p["barcode"], *(a["extBarcode"] for a in p["productExtBarcodes"])]
+                in [p["barcode"], p.get("spu"), *(a["extBarcode"] for a in p["productExtBarcodes"])]
             ]
             return {
                 "totalRecord": len(matches),
@@ -562,6 +676,77 @@ class Server:
             )
 
     def save(self, actor, action, form):
+        if action.startswith("category."):
+            rows = self.categories[actor]
+            if action == "category.create":
+                uid = str(max(int(r["uid"]) for r in rows) + 1)
+                parent = next((r["uid"] for r in rows if r["name"] == form["parentCategoryName"]), "0")
+                rows.append(
+                    {"uid": uid, "userId": actor, "name": form["categoryName"], "parentUid": parent}
+                )
+                return {"allocatedUid": uid}
+            if action == "category.rename":
+                next(r for r in rows if r["uid"] == form["categoryUid"])["name"] = form[
+                    "newCategoryName"
+                ]
+            else:
+                self.categories[actor] = [
+                    r for r in rows if r["uid"] not in json.loads(form["categoryUidsJson"])
+                ]
+            return {}
+        if action == "supplier.enable":
+            self.suppliers[form["id"]]["enable"] = form["enable"]
+            return {}
+        if action in ("supplier.create", "supplier.update"):
+            row = json.loads(form["supplierJson"])
+            if action == "supplier.create":
+                sid = str(max(map(int, self.suppliers)) + 1)
+                # Native per-order details omit settlementValue and use numeric enums.
+                row["businessMode"] = int(row["businessMode"])
+                ext = row["supplierExt"]
+                ext["settlementType"] = int(ext["settlementType"])
+                if ext["settlementType"] == 2 and ext.get("settlementValue") == "":
+                    del ext["settlementValue"]
+                self.suppliers[sid] = dict(row, id=sid, uid=str(9000 + int(sid)))
+            else:
+                sid = row["id"]
+                self.suppliers[sid].update(row)
+            return {"supplierId": sid}
+        if action in ("product.create", "product.update", "product.copy") or action.startswith(
+            "variant."
+        ):
+            destination = form.get("userId", actor)
+            rows = (
+                json.loads(form["productsJson"])
+                if "productsJson" in form
+                else [json.loads(form["productJson"])]
+            )
+            for row in rows:
+                if str(row["id"]) == "0":
+                    key = str(10000 + len(self.products))
+                    uid = str(int(key) + 10000)
+                    if actor != destination:
+                        source = next(
+                            p
+                            for p in self.products.values()
+                            if p["userId"] == actor and p["barcode"] == row["barcode"]
+                        )
+                        uid = source["uid"]
+                    product = dict(row, userId=destination, id=key, uid=uid, StockProductUid=uid)
+                    self.products[key] = product
+                    if action == "product.create":
+                        product["spu"] = product["barcode"]
+                else:
+                    product = next(
+                        p
+                        for p in self.products.values()
+                        if p["userId"] == destination and p["id"] == row["id"]
+                    )
+                    product.update(row)
+                product["category"] = {"name": row["categoryName"]}
+                if action.startswith("variant."):
+                    product["spu"] = product["attribute5"]
+            return {"productUid": product["uid"]}
         if action == "stocktake.finish":
             self.scheme_status = 4
             if not self.audit:
