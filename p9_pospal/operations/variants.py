@@ -12,7 +12,7 @@ from .catalog import (
 )
 from .core import decimal, encode, identity, positive, require, shape, single, string
 from .directory import binding
-from .merchandising import codes, make_new, ordinary, unclaimed, verify_codes
+from .merchandising import check_projection, codes, make_new, ordinary, unclaimed, verify_codes
 
 
 def peers(dto):
@@ -263,13 +263,7 @@ def manage(ctx):
             )
             got = actual[uid]
             require(uid not in existing and uid == expected.get(wanted["barcode"], uid), "SPEC_UID")
-            for field, value in wanted.items():
-                if field == "id":
-                    continue
-                if field in ("buyPrice", "stock"):
-                    require(decimal(got[field]) == decimal(value), "SPEC_PRICE_STOCK")
-                else:
-                    require(got.get(field) == value, "SPEC_READBACK")
+            check_projection(got, wanted)
             verify_codes(ctx, store, wanted, uid)
             created.append({"id": got["id"], "uid": uid, "barcode": got["barcode"]})
         if copying:

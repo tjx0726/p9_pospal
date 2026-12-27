@@ -11,7 +11,7 @@ from pathlib import Path
 from .. import profiles, routes
 from ..prices import load_job
 from ..skill.web import QueryError
-from . import correction, directory, merchandising, stocktake, variants
+from . import correction, directory, disable, merchandising, stocktake, variants
 from .adjust import adjust
 from .catalog import price
 from .core import encode, now, positive, require
@@ -19,6 +19,7 @@ from .purchase import purchase
 from .transfer import transfer
 
 WRITES = {
+    "product.disable": "/Product/BatchUpdateProductEnable",
     "product.create": "/Product/SaveProduct",
     "product.update": "/Product/SaveProduct",
     "product.copy": "/Product/CopyNewProductsToStores",
@@ -57,6 +58,7 @@ GET = {
     "/Product/ProductPriceScheduleOrder",
 }
 POST = {
+    disable.CHECK,
     routes.SUPPLIER,
     routes.CATEGORY,
     directory.LIST,
@@ -271,6 +273,8 @@ def scope(job, profile):
         return correction.correct
     if action in ("stocktake.inspect", "stocktake.finish"):
         return stocktake.native
+    if action == "product.disable":
+        return disable.disable
     if family == "product" and action != "product.barcode":
         return merchandising.manage
     if family == "variant":

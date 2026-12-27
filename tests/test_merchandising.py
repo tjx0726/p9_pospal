@@ -55,6 +55,121 @@ class Management(unittest.TestCase):
         self.assertEqual(rc, 0, out.getvalue())
         return json.loads(out.getvalue())
 
+    def test_new_group_native_defaults(self):
+        job = self.jobs["variant.group"]
+        save = self.server.save
+
+        def native(actor, action, form):
+            reply = save(actor, action, form)
+            for p in self.server.products.values():
+                if p.get("spu") == job["groupKey"]:
+                    p["productCommonAttribute"] = {"brandUid": 0, "isNewly": 0}
+                    p["buyPrice"] = float(p["buyPrice"])
+            return reply
+
+        self.server.save = native
+        self.assertEqual(len(self.operate(job)["created"]), 2)
+
+    def test_new_group_unexpected_brand(self):
+        job = self.jobs["variant.group"]
+        save = self.server.save
+
+        def wrong(actor, action, form):
+            reply = save(actor, action, form)
+            for p in self.server.products.values():
+                if p.get("spu") == job["groupKey"]:
+                    p["productCommonAttribute"] = {"brandUid": "111"}
+            return reply
+
+        self.server.save = wrong
+        with self.assertRaisesRegex(QueryError, "UNEXPECTED_BRAND"):
+            self.operate(job)
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_batch_disable_scope_and_balance(self):
+        job = self.jobs["product.disable"]
+        self.server.prepare(job["action"])
+        self.server.timeout = True
+        result = self.operate(job)
+        self.assertTrue(result["responseUncertain"])
+        self.assertEqual(result["changed"], 2)
+        self.assertEqual(len(self.server.writes), 1)
+        actor, _, form = self.server.writes[0]
+        self.assertEqual(actor, "20")
+        self.assertEqual(form["productRange.fromUserId"], actor)
+        self.assertEqual(form["productRange.userId"], actor)
+        self.assertIs(form["productRange.isUpdateAllProduct"], False)
+        self.assertEqual(
+            json.loads(form["productRange.productUidsJson"]), [line["uid"] for line in job["lines"]]
+        )
+        for k in ("20", "second"):
+            self.assertEqual(self.server.products[k]["enable"], 0)
+            self.assertEqual(self.server.products[k]["stock"], 10)
+        self.assertEqual(self.server.products["10"]["enable"], 1)
+        with self.assertRaises(QueryError):
+            self.operate(dict(job, key="no-retry-01"))
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_batch_invalid_and_denied(self):
+        job = self.jobs["product.disable"]
+        self.server.prepare(job["action"])
+        left, right = job["lines"]
+        for lines in (
+            [],
+            [left, left],
+            [left, dict(right, uid="999")],
+            [dict(left, barcode="000109")],
+            [dict(left, id="101")],
+            [dict(left, all=True)],
+            [left] * 101,
+        ):
+            with self.assertRaises(QueryError):
+                self.operate(dict(job, lines=lines))
+        read = self.server.read
+
+        def deny(path, form):
+            if path.endswith("DisableProductAuth") and form["productId"] == right["id"]:
+                raise QueryError("DENIED")
+            return read(path, form)
+
+        self.server.read = deny
+        with self.assertRaisesRegex(QueryError, "DENIED"):
+            self.operate(job)
+        self.assertFalse(self.server.writes)
+
+    def test_batch_requires_current_preview_and_unchanged_stock(self):
+        job = self.jobs["product.disable"]
+        self.server.prepare(job["action"])
+        token = self.operate(job, apply=False)["planId"]
+        self.server.products["20"]["stock"] += 1
+        with self.assertRaisesRegex(QueryError, "PLAN_MISMATCH"):
+            self.operate(job, token=token)
+        self.assertFalse(self.server.writes)
+        save = self.server.save
+
+        def drift(actor, action, form):
+            reply = save(actor, action, form)
+            self.server.products["second"]["stock"] -= 1
+            return reply
+
+        self.server.save = drift
+        with self.assertRaisesRegex(QueryError, "STOCK_CHANGED"):
+            self.operate(job)
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_batch_partial_never_retried(self):
+        job = self.jobs["product.disable"]
+        self.server.prepare(job["action"])
+
+        def partial(actor, action, form):
+            self.server.products["20"]["enable"] = 0
+            return {}
+
+        self.server.save = partial
+        with self.assertRaisesRegex(QueryError, "DISABLE_INCOMPLETE"):
+            self.operate(job)
+        self.assertEqual(len(self.server.writes), 1)
+
     def test_cli_examples(self):
         for job in examples():
             with self.subTest(action=job["action"]):

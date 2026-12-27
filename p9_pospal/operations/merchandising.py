@@ -80,7 +80,10 @@ def make_new(template, fields):
 
 
 def check_product(p, expected):
-    actual = projection(p)
+    check_projection(projection(p), expected)
+
+
+def check_projection(actual, expected):
     for k, value in expected.items():
         if k == "id" and value == "0":
             continue

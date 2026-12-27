@@ -249,6 +249,15 @@ class Server:
 
     def prepare(self, action):
         """Recreate fixed synthetic prerequisites for standalone CLI calls."""
+        if action == "product.disable":
+            self.products["second"] = dict(
+                deepcopy(TEMPLATE),
+                id="204",
+                userId="20",
+                uid="904",
+                StockProductUid="904",
+                barcode="000104",
+            )
         if action == "product.copy":
             self.products["10"].update(barcode="000303", uid="9303", StockProductUid="9303")
         if action in ("variant.inspect", "variant.create", "variant.copy"):
@@ -422,6 +431,8 @@ class Server:
 
     def read(self, path, form):
         route = path.split("/")[-1]
+        if route == "CheckDataForDisableProductAuth":
+            return {}
         if route == "SummaryStocktakingSchemeListV2":
             return {"totalRecord": 1}
         if route == "ListStocktakingSchemeListByPageV2":
@@ -676,6 +687,10 @@ class Server:
             )
 
     def save(self, actor, action, form):
+        if action == "product.disable":
+            for uid in json.loads(form["productRange.productUidsJson"]):
+                self.sku(actor, uid)["enable"] = form["enable"]
+            return {}
         if action.startswith("category."):
             rows = self.categories[actor]
             if action == "category.create":
