@@ -260,7 +260,7 @@ class Server:
             )
         if action == "product.copy":
             self.products["10"].update(barcode="000303", uid="9303", StockProductUid="9303")
-        if action in ("variant.inspect", "variant.create", "variant.copy"):
+        if action in ("variant.inspect", "variant.create", "variant.copy", "product.disable"):
             for store, size in (("10", 3), ("20", 2)):
                 for i in range(size):
                     uid = str(810 + i)
@@ -276,7 +276,7 @@ class Server:
                         spu="demo-group",
                         StockProductUid=uid,
                         buyPrice=8 if store == "20" else 10,
-                        stock=0,
+                        stock=i + 1 if action == "product.disable" else 0,
                     )
         if action in ("purchase.confirm", "purchase.receive", "purchase.inspect"):
             self.order = {

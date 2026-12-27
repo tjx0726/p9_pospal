@@ -47,6 +47,9 @@ def snapshot(ctx, store, line):
     }
     orders = dto.get("specProductOrders") or []
     spu = p.get("spu") or ""
+    # Ordinary products created in the back office can echo their barcode as SPU.
+    if spu == p["barcode"] and not p.get("attribute5"):
+        spu = ""
     if spu or peers or orders or p.get("UseSpec") or p.get("specNum"):
         require(
             spu

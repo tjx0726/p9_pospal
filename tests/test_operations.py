@@ -667,6 +667,13 @@ class Operations(unittest.TestCase):
             ],
         )
 
+    def test_stock_correction_ordinary_barcode_as_spu(self):
+        product = self.server.products["20"]
+        product["spu"] = product["barcode"]
+        product.pop("attribute5", None)
+        self.assertTrue(self.run_job(SET)["verified"])
+        self.assertIn("productJson", self.server.writes[0][2])
+
     def test_variant_group(self):
         import json
 

@@ -103,7 +103,10 @@ def check_projection(actual, expected):
 
 
 def ordinary(ctx, store, ref):
-    dto = product_detail(ctx.read, store, ref)
+    return checked_ordinary(product_detail(ctx.read, store, ref), store, ref["barcode"])
+
+
+def checked_ordinary(dto, store, barcode):
     require(
         not any(
             dto.get(k)
@@ -120,7 +123,7 @@ def ordinary(ctx, store, ref):
         and not (dto["product"].get("spu") and dto["product"].get("attribute5")),
         "USE_PRODUCT_VARIANTS",
     )
-    return checked_product(dto, store, ref["barcode"])
+    return checked_product(dto, store, barcode)
 
 
 def codes(row):

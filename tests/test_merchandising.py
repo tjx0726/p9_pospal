@@ -86,6 +86,53 @@ class Management(unittest.TestCase):
             self.operate(job)
         self.assertEqual(len(self.server.writes), 1)
 
+    def mixed_batch(self):
+        self.server.prepare("product.disable")
+        return next(j for j in examples() if j.get("key") == "demo-disable-mixed")
+
+    def test_mixed_disable_preserves_each_balance(self):
+        job = self.mixed_batch()
+        job["lines"].reverse()
+        result = self.operate(job)
+        self.assertEqual(result["changed"], 3)
+        self.assertEqual(len(self.server.writes), 1)
+        self.assertEqual([r["stock"] for r in result["changes"]], ["2", "1", "10"])
+        self.assertEqual([r.get("default") for r in result["changes"]], [False, True, None])
+        for k, qty in (("20810", 1), ("20811", 2), ("20", 10)):
+            self.assertEqual(self.server.products[k]["stock"], qty)
+            self.assertEqual(self.server.products[k]["enable"], 0)
+        self.assertEqual(self.server.products["10810"]["enable"], 1)
+
+    def test_mixed_disable_requires_complete_consistent_group(self):
+        job = self.mixed_batch()
+        for line in job["lines"][1:]:
+            with self.assertRaisesRegex(QueryError, "FULL_GROUP_REQUIRED"):
+                self.operate(dict(job, lines=[job["lines"][0], line]))
+        p = self.server.products["20811"]
+        for fields, code in (
+            ({"attribute7": "1"}, "DEFAULT_SPEC_REQUIRED"),
+            ({"StockProductUid": "810"}, "SPECIAL_STOCK_UNIT"),
+            ({"attribute5": "other"}, "SPEC_RELATIONS"),
+        ):
+            self.server.products["20811"] = dict(p, **fields)
+            with self.assertRaisesRegex(QueryError, code):
+                self.operate(job)
+        self.assertFalse(self.server.writes)
+
+    def test_mixed_disable_checks_variant_readback(self):
+        job = self.mixed_batch()
+        save = self.server.save
+
+        def drift(actor, action, form):
+            reply = save(actor, action, form)
+            self.server.products["20810"]["attribute6"] = "changed"
+            return reply
+
+        self.server.save = drift
+        with self.assertRaisesRegex(QueryError, "SPEC_GROUP_CHANGED"):
+            self.operate(job)
+        self.assertEqual(len(self.server.writes), 1)
+
     def test_batch_disable_scope_and_balance(self):
         job = self.jobs["product.disable"]
         self.server.prepare(job["action"])
