@@ -11,7 +11,7 @@ from pathlib import Path
 from .. import profiles
 from ..prices import load_job
 from ..skill.web import QueryError
-from . import stocktake
+from . import correction, stocktake
 from .adjust import adjust
 from .catalog import price
 from .core import encode, now, positive, require
@@ -89,7 +89,14 @@ class Adapter:
         if path == "/Product/FindProduct":
             p = result["product"]
             key = str(p["userId"]) + "/" + str(p["id"])
-            fingerprint = digest(p)
+            fingerprint = digest(
+                [
+                    p,
+                    result.get("moreSpecProducts"),
+                    result.get("caseproductItems"),
+                    result.get("specProductOrders"),
+                ]
+            )
             if self.locked:
                 require(self.snapshots.get(key) == fingerprint, "CONCURRENT_CHANGE")
             else:
@@ -98,6 +105,8 @@ class Adapter:
 
     def submit(self, action, form):
         self.locked = False
+        if action in ("stock.set", "stocktake.apply") and "productsJson" in form:
+            return self._send(correction.VARIANT_ROUTE, form)
         return self._send(WRITES[action], form)
 
 
@@ -218,6 +227,8 @@ def scope(job, profile):
     require(
         profile.login == ("London" if family in ("price", "transfer") else targets[0]), "ACTOR_SCOPE"
     )
+    if action in ("stock.set", "stocktake.apply"):
+        return correction.correct
     if action in ("stocktake.inspect", "stocktake.finish"):
         return stocktake.native
     return {"price": price, "transfer": transfer, "purchase": purchase}.get(family, adjust)

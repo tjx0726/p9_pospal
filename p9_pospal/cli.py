@@ -221,6 +221,17 @@ def capabilities():
             "submit": sorted(operations.WRITES),
             "inspect": list(operations.INSPECT),
             "liveVerified": False,
+            "stockCorrection": {
+                "actions": ["stock.set", "stocktake.apply"],
+                "maxLines": 100,
+                "supports": [
+                    "ordinary",
+                    "disabled",
+                    "independent-stock variants",
+                    "case-linked independent SKUs",
+                ],
+                "verification": "product, specification order, case links and editStock per changed SKU",
+            },
             "stocktake": "stocktake.finish creates native history from a summarized scheme. stocktake.apply only adjusts products",
         },
         "limitations": {

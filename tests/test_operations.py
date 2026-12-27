@@ -213,7 +213,7 @@ class Operations(unittest.TestCase):
                     data = '<script>var userId = "20"</script>'
                 else:
                     form = {k: v[0] for k, v in parse_qs(request.data.decode()).items()}
-                    if path == "/Product/SaveProduct":
+                    if path in ("/Product/SaveProduct", "/Product/SaveProducts"):
                         submitted.append(path)
                         result = server.save("20", "stock.set", form)
                     else:
@@ -228,8 +228,8 @@ class Operations(unittest.TestCase):
         session = Session("https://example.invalid", "20", Opener())
         handler = scope(SET, Profile("CW", "CW", ("CW",), None))
 
-        def run(plan=None):
-            ctx = Context(SET, {"CW": "20"}, Adapter(session), self.directory)
+        def run(plan=None, job=SET):
+            ctx = Context(job, {"CW": "20"}, Adapter(session), self.directory)
             return process(ctx, handler, "synthetic", plan)
 
         plan = run()["planId"]
@@ -240,6 +240,11 @@ class Operations(unittest.TestCase):
         self.assertTrue(run(run()["planId"])["verified"])
         self.assertEqual(submitted, ["/Product/SaveProduct"])
         self.assertNotIn(submitted[0], session.POST)
+        job = dict(self.pair(), key="variant-http")
+        preview = run(job=job)
+        self.assertTrue(run(preview["planId"], job)["verified"])
+        self.assertEqual(submitted, ["/Product/SaveProduct", "/Product/SaveProducts"])
+        self.assertNotIn(submitted[1], session.POST)
 
     def test_cli(self):
         import io
@@ -382,3 +387,98 @@ class Operations(unittest.TestCase):
         with self.assertRaisesRegex(QueryError, "MISSING_STOCKTAKE_DOCUMENT"):
             self.run_job(NATIVE)
         self.assertEqual(len(self.server.writes), 1)
+
+    def pair(self):
+        return dict(
+            SET,
+            lines=[
+                {"barcode": "000701", "id": "701", "uid": "801", "expected": 4, "quantity": 3},
+                {"barcode": "000702", "id": "702", "uid": "802", "expected": 6, "quantity": 14},
+            ],
+        )
+
+    def test_variant_group(self):
+        import json
+
+        self.server.products["000701"]["enable"] = 0
+        self.server.products["000702"].pop("supplierName")
+        result = self.run_job(self.pair())
+        self.assertEqual(result["submissions"], 1)
+        self.assertEqual(len(self.server.writes), 1)
+        form = self.server.writes[0][2]
+        self.assertEqual([x["id"] for x in json.loads(form["productsJson"])], ["702", "701"])
+        self.assertEqual(
+            json.loads(form["specProductOrders"]), self.server.specs["000701"]["specProductOrders"]
+        )
+        self.assertEqual(form["caseproductsJson"], "[]")
+        self.assertEqual(self.server.products["000701"]["enable"], 0)
+        self.assertEqual(len(result["results"][0]["changes"]), 2)
+
+    def test_variant_single_and_ordinary(self):
+        job = self.pair()
+        job["lines"][0] = SET["lines"][0]
+        self.assertEqual(self.run_job(job)["submissions"], 2)
+        self.assertEqual(self.server.products["000701"]["stock"], 4)
+        self.assertEqual(self.server.products["000702"]["stock"], 14)
+
+    def test_variant_mismatch_blocks_entire_job(self):
+        self.server.specs["000702"]["specProductOrders"].reverse()
+        with self.assertRaisesRegex(QueryError, "SPEC_GROUP_CHANGED"):
+            self.run_job(self.pair())
+        self.assertFalse(self.server.writes)
+
+    def test_variant_stocktake(self):
+        job = dict(
+            COUNT,
+            lines=[
+                dict(
+                    {k: v for k, v in r.items() if k != "quantity"},
+                    book=r["expected"],
+                    counted=r["quantity"],
+                )
+                for r in self.pair()["lines"]
+            ],
+        )
+        self.assertTrue(self.run_job(job)["verified"])
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_variant_link_drift(self):
+        save = self.server.save
+
+        def drift(*args):
+            result = save(*args)
+            self.server.specs["000702"]["caseproductItems"].clear()
+            return result
+
+        self.server.save = drift
+        with self.assertRaisesRegex(QueryError, "PRODUCT_READBACK"):
+            self.run_job(self.pair())
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_existing_history_is_not_proof(self):
+        save = self.server.save
+        self.server.history["20"].append(
+            {
+                "productUid": "801",
+                "barcode": "000701",
+                "changeType": "editStock",
+                "dateTime": "2030-01-01 12:00:00",
+                "exactStock": 3,
+            }
+        )
+
+        def stale(*args):
+            result = save(*args)
+            self.server.history["20"].pop()
+            return result
+
+        self.server.save = stale
+        with self.assertRaisesRegex(QueryError, "STOCK_EDIT_HISTORY"):
+            self.run_job(self.pair())
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_shared_stock_rejected(self):
+        self.server.products["000702"]["StockProductUid"] = "801"
+        with self.assertRaisesRegex(QueryError, "SPECIAL_STOCK_UNIT"):
+            self.run_job(self.pair())
+        self.assertFalse(self.server.writes)

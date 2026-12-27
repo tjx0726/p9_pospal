@@ -138,6 +138,43 @@ def table(headers, rows):
 class Server:
     def __init__(self):
         self.products = {s: dict(deepcopy(TEMPLATE), id=s + "1", userId=s) for s in STORES.values()}
+        self.specs = {}
+        for i, code in enumerate(("000701", "000702")):
+            other = 1 - i
+            self.products[code] = dict(
+                deepcopy(TEMPLATE),
+                id=str(701 + i),
+                uid=str(801 + i),
+                userId="20",
+                barcode=code,
+                spu="synthetic",
+                attribute5="synthetic",
+                attribute7=str(i),
+                stock=4 + 2 * i,
+                UseSpec=False,
+                specNum=0,
+                StockProductUid=str(801 + i),
+            )
+            self.specs[code] = {
+                "moreSpecProducts": [
+                    {
+                        "productTxtUid": str(801 + other),
+                        "productId": str(701 + other),
+                        "barcode": str(701 + other).zfill(6),
+                    }
+                ],
+                "specProductOrders": [{"Barcode": "000702"}, {"Barcode": "000701"}],
+                "caseproductItems": [
+                    {
+                        "userId": "20",
+                        "caseItemProductUid": "802",
+                        "caseProductUid": "801",
+                        "caseItemProductQuantity": 8,
+                    }
+                ]
+                if i
+                else [],
+            }
         self.documents, self.rules = {}, {}
         self.calls, self.writes = [], []
         self.history = {s: [] for s in STORES.values()}
@@ -341,7 +378,8 @@ class Server:
                 "requiresAudit": self.audit,
             }
         if route == "FindProduct":
-            return {"product": next(p for p in self.products.values() if p["id"] == form["productId"])}
+            product = next(p for p in self.products.values() if p["id"] == form["productId"])
+            return {"product": product, **self.specs.get(product["barcode"], {})}
         if route in ("LoadProductsByPage", "LoadProductSummary"):
             p = self.products[form["userId"]]
             ok = form["enable"] == p["enable"] and form["keyword"] in (
@@ -387,7 +425,13 @@ class Server:
         if route == "FindProductPurchaseWithItems":
             return self.detail()
         if route == "LoadStockChangeHistory":
-            return {"stockChangeLogs": self.history[form["userId"]]}
+            return {
+                "stockChangeLogs": [
+                    r
+                    for r in self.history[form["userId"]]
+                    if r.get("barcode", form["barcode"]) == form["barcode"]
+                ]
+            }
         raise AssertionError(route)
 
     def new_flow(self, docid, store, kind, body):
@@ -445,7 +489,28 @@ class Server:
             if not self.audit:
                 self.products[actor]["stock"] = 9
             return {"hasStockTakingAuditAuth": self.audit}
-        if action in ("stock.set", "stocktake.apply", "product.barcode"):
+        if action in ("stock.set", "stocktake.apply"):
+            rows = (
+                json.loads(form["productsJson"])
+                if "productsJson" in form
+                else [json.loads(form["productJson"])]
+            )
+            for row in rows:
+                product = next(
+                    p for p in self.products.values() if p["userId"] == actor and p["id"] == row["id"]
+                )
+                product.update(row)
+                self.history[actor].append(
+                    {
+                        "productUid": product["uid"],
+                        "barcode": product["barcode"],
+                        "changeType": "editStock",
+                        "exactStock": row["stock"],
+                        "dateTime": "2030-01-01 12:00:00",
+                    }
+                )
+            return {}
+        if action == "product.barcode":
             self.products[actor].update(json.loads(form["productJson"]))
             return {"productUid": self.products[actor]["uid"]}
         if action == "price.create":
