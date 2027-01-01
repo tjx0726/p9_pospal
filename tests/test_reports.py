@@ -46,6 +46,39 @@ class ReadTests(unittest.TestCase):
                     self.assertTrue(result["complete"])
         self.guard.assert_not_called()
 
+    def test_sales_remarks_keep_ticket_and_item_separate(self):
+        for kind in ("tickets", "lines"):
+            with self.subTest(kind=kind):
+                code, result = run("sales", kind, *BASE)
+                self.assertEqual(code, 0, result)
+                rr, cw = (result["stores"][store]["rows"][0] for store in ("RR", "CW"))
+                field, expected = ("ticketRemark", "eBay") if kind == "tickets" else ("itemRemark", "A & B")
+                self.assertEqual(rr[field], expected)
+                self.assertEqual(cw[field], "")
+
+    def test_ticket_remarks_require_matching_receipt(self):
+        def mismatch(path, form, data):
+            if path == routes.PAGES["tickets"][1]:
+                data["contentView"] = data["contentView"].replace("sn_000-RR", "sn_000-CW")
+            return data
+
+        with change_reply(mismatch):
+            code, result = run("sales", "tickets", *BASE)
+        self.assertEqual(code, 2)
+        self.assertEqual(result["stores"]["RR"]["error"], "TICKET_REMARK_MISMATCH")
+        self.assertTrue(result["stores"]["CW"]["complete"])
+
+    def test_missing_item_remark_column_is_unknown(self):
+        def missing(path, form, data):
+            if path == routes.PAGES["lines"][1]:
+                data["contentView"] = data["contentView"].replace("TicketItemRemark", "Other")
+            return data
+
+        with change_reply(missing):
+            code, result = run("sales", "lines", *BASE)
+        self.assertEqual(code, 0)
+        self.assertIsNone(result["stores"]["RR"]["rows"][0]["itemRemark"])
+
     def test_store_binding_and_profile_precedence(self):
         code, result = run("sales", "tickets", *BASE)
         self.assertEqual((code, result["profile"]), (0, "London"))

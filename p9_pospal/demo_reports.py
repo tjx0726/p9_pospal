@@ -138,6 +138,7 @@ def report(kind, form, name, uid, product, qty):
             'data="opaque" data-id="9007199254740999"',
         )
     if kind == "tickets":
+        note = '<span class="ticketRemark">备注：eBay</span>' if name == "RR" else ""
         return table(
             {
                 "门店": name,
@@ -148,7 +149,7 @@ def report(kind, form, name, uid, product, qty):
                 "实收金额": amount,
                 "商品原价": amount,
             },
-            extra='<tr class="ticketItemRow"><td>PRIVATE-MARKER</td></tr>',
+            extra=f'<tr class="ticketItemRow sn_{ticket}"><td>PRIVATE-MARKER{note}</td></tr>',
         )
     if kind == "lines":
         return table(
@@ -156,6 +157,7 @@ def report(kind, form, name, uid, product, qty):
                 "流水号": ticket,
                 "销售时间": stamp,
                 "销售门店": name,
+                "TicketItemRemark": "A &amp; B" if name == "RR" else "-",
                 "barcode": barcode,
                 "productName": product["name"],
                 "totoalProductNum": qty,

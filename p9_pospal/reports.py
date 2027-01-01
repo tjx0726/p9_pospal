@@ -225,8 +225,10 @@ def read_row(kind, client, row, args):
         return data
     if kind == "lines":
         own(client, get("销售门店"))
+        remark = get("TicketItemRemark", optional=True)
         return {
             "ticket": get("流水号"),
+            "itemRemark": "" if remark == "-" else remark,
             "datetime": get("销售时间"),
             "barcode": get("barcode"),
             "name": get("productName"),
@@ -240,6 +242,7 @@ def read_row(kind, client, row, args):
             require(client.login_id == client.user_id, "ROW_STORE_MISMATCH")
         return {
             "number": get("流水号"),
+            "ticketRemark": get("ticketRemark", optional=True) or "",
             "datetime": get("datetime"),
             "type": get("类型"),
             "quantity": get("商品数量"),

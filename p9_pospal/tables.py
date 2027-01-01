@@ -8,6 +8,9 @@ from html.parser import HTMLParser
 from .skill.pricing import require
 from .skill.web import QueryError
 
+# HTML data attributes cannot collide with this internal capture key.
+_TICKET_REMARK = object()
+
 
 @dataclass
 class Cell:
@@ -61,8 +64,11 @@ class Table(HTMLParser):
             if tag in ("th", "td"):
                 self.cell = Cell(attrs, tag)
                 self.row.cells.append(self.cell)
-            if self.cell and attrs.get("data") and self.capture is None:
-                self.capture = (tag, attrs["data"], [])
+            if self.cell and self.capture is None:
+                if tag == "span" and "ticketRemark" in attrs.get("class", "").split():
+                    self.capture = (tag, _TICKET_REMARK, [])
+                elif attrs.get("data"):
+                    self.capture = (tag, attrs["data"], [])
 
     def handle_data(self, data):
         if not self.depth and self.cell and data.strip():
@@ -94,7 +100,12 @@ class Table(HTMLParser):
         for row in self.rows:
             if row is headers[0]:
                 continue
-            if tickets and "ticketItemRow" in row.attrs.get("class", "").split():
+            classes = row.attrs.get("class", "").split()
+            if tickets and "ticketItemRow" in classes:
+                if _TICKET_REMARK in row.fields:
+                    require(out and "sn_" + out[-1].one("流水号") in classes, "TICKET_REMARK_MISMATCH")
+                    note = row.one(_TICKET_REMARK).removeprefix("备注：").strip()
+                    out[-1].fields.setdefault("ticketRemark", []).append(note)
                 continue
             if len(row.cells) == 1 and row.cells[0].attrs.get("colspan"):
                 continue
